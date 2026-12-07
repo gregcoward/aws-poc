@@ -1,0 +1,30 @@
+# Terraform local state, provider binaries, and variable overrides
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars
+!*.tfvars.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Auto-generated Ansible inventory & SSH control sockets
+ansible/inventory/hosts.yml
+*.retry
+
+# Private keys & local credentials
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+
+# OS / Editor files
+.DS_Store
+.idea/
+.vscode/

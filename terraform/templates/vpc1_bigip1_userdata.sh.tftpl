@@ -51,7 +51,7 @@ extension_services:
           admin:
             class: User
             userType: regular
-            password: '{{{ADMIN_PASS}}}'
+            password: '{{{ADMIN_PASS}}}' # ggignore
             shell: bash
           external:
             class: VLAN
@@ -150,7 +150,7 @@ extension_services:
           admin:
             class: User
             userType: regular
-            password: '{{{ADMIN_PASS}}}'
+            password: '{{{ADMIN_PASS}}}' # ggignore
             shell: bash
           external:
             class: VLAN
@@ -209,10 +209,10 @@ extension_services:
           trustPeer:
             class: DeviceTrust
             localUsername: admin
-            localPassword: '{{{ADMIN_PASS}}}'
+            localPassword: '{{{ADMIN_PASS}}}' # ggignore
             remoteHost: ${peer_mgmt_ip}
             remoteUsername: admin
-            remotePassword: '{{{ADMIN_PASS}}}'
+            remotePassword: '{{{ADMIN_PASS}}}' # ggignore
           failoverGroup:
             class: DeviceGroup
             type: sync-failover

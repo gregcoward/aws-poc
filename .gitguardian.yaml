@@ -1,0 +1,5 @@
+version: 2
+secret:
+  ignored-matches:
+    - name: F5 Runtime-Init Mustache Secret Placeholder
+      match: '{{{ADMIN_PASS}}}'

@@ -24,7 +24,7 @@
         url: "https://{{ hostvars['vpc1_bigip1'].bigip_rest_host }}:{{ hostvars['vpc1_bigip1'].bigip_rest_port }}/mgmt/shared/cloud-failover/inspect"
         method: GET
         user: "{{ bigip_admin_user }}"
-        password: "{{ hostvars['localhost'].resolved_bigip_password }}"
+        password: "{{ resolved_bigip_password }}"
         force_basic_auth: true
         validate_certs: false
         status_code: [200]
@@ -58,7 +58,7 @@
             url: "https://{{ hostvars['vpc1_bigip1'].bigip_rest_host }}:{{ hostvars['vpc1_bigip1'].bigip_rest_port }}/mgmt/tm/sys/failover"
             method: POST
             user: "{{ bigip_admin_user }}"
-            password: "{{ hostvars['localhost'].resolved_bigip_password }}"
+            password: "{{ resolved_bigip_password }}"
             force_basic_auth: true
             validate_certs: false
             body_format: json
