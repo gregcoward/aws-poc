@@ -1,0 +1,36 @@
+---
+# Reusable task file: Submit a Declarative Onboarding (DO) payload and poll async status until HTTP 200 OK
+# Expected variable: do_payload (dict)
+
+- name: "Submit Declarative Onboarding declaration to {{ inventory_hostname }}"
+  ansible.builtin.uri:
+    url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/shared/declarative-onboarding"
+    method: POST
+    user: "{{ bigip_admin_user }}"
+    password: "{{ resolved_bigip_password }}"
+    force_basic_auth: true
+    validate_certs: false
+    timeout: 60
+    body_format: json
+    body: "{{ do_payload }}"
+    status_code: [200, 202]
+  register: do_submit
+  no_log: true
+  changed_when: true
+
+- name: "Wait for Declarative Onboarding async completion on {{ inventory_hostname }}"
+  when: do_submit.status == 202
+  ansible.builtin.uri:
+    url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/shared/declarative-onboarding/task/{{ do_submit.json.id }}"
+    method: GET
+    user: "{{ bigip_admin_user }}"
+    password: "{{ resolved_bigip_password }}"
+    force_basic_auth: true
+    validate_certs: false
+    status_code: [200, 202]
+  register: do_poll
+  retries: 60
+  delay: 10
+  until: do_poll.status == 200 and (do_poll.json.result.status | default('RUNNING')) in ['OK', 'ERROR', 'ROLLING_BACK', 'FAILED']
+  failed_when: (do_poll.json.result.status | default('')) != 'OK'
+  changed_when: false

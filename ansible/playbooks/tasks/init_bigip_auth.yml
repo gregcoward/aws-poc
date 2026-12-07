@@ -1,0 +1,92 @@
+---
+# Reusable task file: Initialize BIG-IP admin password & bash shell idempotently
+# Works on both brand-new AWS PAYG BIG-IPs (tmsh default shell) and already-onboarded BIG-IPs (bash shell).
+
+- name: "Check if iControl REST already accepts admin password ({{ inventory_hostname }})"
+  ansible.builtin.uri:
+    url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/sys/ready"
+    method: GET
+    user: "{{ bigip_admin_user }}"
+    password: "{{ resolved_bigip_password }}"
+    force_basic_auth: true
+    validate_certs: false
+    timeout: 10
+  register: rest_probe
+  failed_when: false
+  changed_when: false
+
+- name: "Bootstrap admin password and bash shell over SSH when REST auth is not yet active ({{ inventory_hostname }})"
+  when: rest_probe.status | default(0) != 200
+  block:
+    - name: "Build SSH command prefix for {{ inventory_hostname }}"
+      ansible.builtin.set_fact:
+        bigip_ssh_base_cmd: >-
+          ssh -i {{ ansible_ssh_private_key_file }}
+          -o StrictHostKeyChecking=no
+          -o UserKnownHostsFile=/dev/null
+          -o ConnectTimeout=15
+          {% if (inventory_hostname in groups['bigip_vpc1_active_standby']) and (use_vpc2_jump_host | bool) %}
+          -o ProxyCommand="ssh -i {{ ansible_ssh_private_key_file }} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -W %h:%p admin@{{ vpc2_jump_host }}"
+          {% endif %}
+          admin@{{ ansible_host }}
+
+    - name: "Wait for SSH daemon on {{ inventory_hostname }} and detect current login shell"
+      ansible.builtin.command:
+        cmd: "{{ bigip_ssh_base_cmd }} 'echo SHELL_IS_BASH'"
+      register: shell_probe
+      retries: 24
+      delay: 10
+      until: shell_probe.rc == 0 or ('Syntax Error' in (shell_probe.stderr | default(''))) or ('unexpected argument' in (shell_probe.stderr | default('')))
+      failed_when: false
+      changed_when: false
+
+    - name: "Set admin password and switch login shell to bash via tmsh ({{ inventory_hostname }})"
+      ansible.builtin.command:
+        cmd: >-
+          {{ bigip_ssh_base_cmd }}
+          "modify auth user admin password {{ resolved_bigip_password }} shell bash ; save sys config"
+      when: "'SHELL_IS_BASH' not in (shell_probe.stdout | default(''))"
+      no_log: true
+      changed_when: true
+
+    - name: "Set admin password via bash -> tmsh ({{ inventory_hostname }})"
+      ansible.builtin.command:
+        cmd: >-
+          {{ bigip_ssh_base_cmd }}
+          "tmsh modify auth user admin password '{{ resolved_bigip_password }}' ; tmsh save sys config"
+      when: "'SHELL_IS_BASH' in (shell_probe.stdout | default(''))"
+      no_log: true
+      changed_when: true
+
+- name: "Ensure admin shell is bash via iControl REST ({{ inventory_hostname }})"
+  ansible.builtin.uri:
+    url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/auth/user/admin"
+    method: PATCH
+    user: "{{ bigip_admin_user }}"
+    password: "{{ resolved_bigip_password }}"
+    force_basic_auth: true
+    validate_certs: false
+    body_format: json
+    body:
+      shell: bash
+    status_code: [200]
+  retries: 18
+  delay: 10
+  register: patch_shell
+  until: patch_shell.status == 200
+
+- name: "Wait until BIG-IP MCP/config subsystem reports ready ({{ inventory_hostname }})"
+  ansible.builtin.uri:
+    url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/sys/ready"
+    method: GET
+    user: "{{ bigip_admin_user }}"
+    password: "{{ resolved_bigip_password }}"
+    force_basic_auth: true
+    validate_certs: false
+  register: ready_status
+  retries: 30
+  delay: 10
+  until: >-
+    ready_status.status == 200 and
+    (ready_status.json.entries | dict2items | map(attribute='value.nestedStats.entries.configReady.description') | select('equalto', 'yes') | list | length > 0)
+  changed_when: false

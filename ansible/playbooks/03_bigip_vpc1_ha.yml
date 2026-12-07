@@ -1,0 +1,83 @@
+---
+- name: Ensure Credentials and Tunnel are Active for VPC1 BIG-IP HA Configuration
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Resolve BIG-IP admin password if running standalone
+      when: resolved_bigip_password is not defined
+      ansible.builtin.include_tasks: tasks/resolve_password.yml
+
+    - name: Open local SSH management tunnel to VPC1 BIG-IPs
+      ansible.builtin.include_tasks: tasks/manage_vpc1_tunnel.yml
+      vars:
+        tunnel_action: open
+
+- name: Phase 1 - Configure Standby BIG-IP (vpc1_bigip2 in AZ2) Local Networking & CFE
+  hosts: vpc1_bigip2
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Render and apply Declarative Onboarding (DO) to Standby BIG-IP 2
+      ansible.builtin.include_tasks: tasks/apply_do.yml
+      vars:
+        do_payload: "{{ lookup('ansible.builtin.template', '../templates/do_vpc1_standby.json.j2') | from_json }}"
+
+    - name: Apply Cloud Failover Extension (CFE) declaration to Standby BIG-IP 2
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/shared/cloud-failover/declare"
+        method: POST
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        timeout: 90
+        body_format: json
+        body: "{{ lookup('ansible.builtin.template', '../templates/cfe_vpc1.json.j2') | from_json }}"
+        status_code: [200]
+      changed_when: true
+
+- name: Phase 2 - Configure Active BIG-IP (vpc1_bigip1 in AZ1), Form Active/Standby Cluster, CFE & Synced AS3 VIP
+  hosts: vpc1_bigip1
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Apply base local Declarative Onboarding (DO) to Active BIG-IP 1
+      ansible.builtin.include_tasks: tasks/apply_do.yml
+      vars:
+        include_cluster: false
+        do_payload: "{{ lookup('ansible.builtin.template', '../templates/do_vpc1_active.json.j2') | from_json }}"
+
+    - name: Apply Active/Standby DSC Cluster Declarative Onboarding (DeviceTrust + sync-failover DeviceGroup)
+      ansible.builtin.include_tasks: tasks/apply_do.yml
+      vars:
+        include_cluster: true
+        do_payload: "{{ lookup('ansible.builtin.template', '../templates/do_vpc1_active.json.j2') | from_json }}"
+
+    - name: Apply Cloud Failover Extension (CFE) declaration to Active BIG-IP 1
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/shared/cloud-failover/declare"
+        method: POST
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        timeout: 90
+        body_format: json
+        body: "{{ lookup('ansible.builtin.template', '../templates/cfe_vpc1.json.j2') | from_json }}"
+        status_code: [200]
+      changed_when: true
+
+    - name: Deploy synced AS3 Virtual Server (192.168.100.10:80 -> Ubuntu NGINX 10.1.12.50:80) on Active BIG-IP 1
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/shared/appsvcs/declare"
+        method: POST
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        timeout: 120
+        body_format: json
+        body: "{{ lookup('ansible.builtin.template', '../templates/as3_vpc1_internal.json.j2') | from_json }}"
+        status_code: [200]
+      changed_when: true

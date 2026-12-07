@@ -1,0 +1,23 @@
+---
+# Master Playbook: Full Day-1 / Day-2 Configuration & End-to-End Verification
+# Order of execution:
+#   1. Bootstrap BIG-IP credentials/bash shell (enables VPC2 jump host) & install DO/AS3/CFE RPMs
+#   2. Configure backend Ubuntu NGINX server in internal VPC1
+#   3. Configure VPC1 Active/Standby BIG-IP cluster, CFE cross-AZ failover, and internal VIP (192.168.100.10)
+#   4. Configure VPC2 Active/Active BIG-IP pair behind the Public NLB
+#   5. Verify end-to-end HTTP traffic (and optionally test CFE failover with -e test_cfe_failover=true)
+
+- name: Step 1 - Initialize BIG-IP Auth & Install F5 Automation Toolchain (DO, AS3, CFE)
+  ansible.builtin.import_playbook: 02_bigip_atc_install.yml
+
+- name: Step 2 - Configure Backend Ubuntu NGINX Application in Internal VPC1
+  ansible.builtin.import_playbook: 01_nginx_backend.yml
+
+- name: Step 3 - Configure Internal VPC1 Active/Standby BIG-IP Cluster, CFE & Internal VIP
+  ansible.builtin.import_playbook: 03_bigip_vpc1_ha.yml
+
+- name: Step 4 - Configure Edge VPC2 Active/Active BIG-IP Pair
+  ansible.builtin.import_playbook: 04_bigip_vpc2_active_active.yml
+
+- name: Step 5 - Verify End-to-End Public NLB -> VPC2 -> TGW -> VPC1 -> NGINX Traffic Flow
+  ansible.builtin.import_playbook: 05_verify_and_failover.yml

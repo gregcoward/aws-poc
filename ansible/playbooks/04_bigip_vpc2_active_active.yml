@@ -1,0 +1,33 @@
+---
+- name: Ensure Credentials are Resolved for VPC2 Active/Active Configuration
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Resolve BIG-IP admin password if running standalone
+      when: resolved_bigip_password is not defined
+      ansible.builtin.include_tasks: tasks/resolve_password.yml
+
+- name: Configure VPC2 Edge Active/Active BIG-IP Pair (AZ1 & AZ2) via DO and AS3
+  hosts: bigip_vpc2_active_active
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Apply Declarative Onboarding (VLANs, Primary & Secondary Self-IPs, TGW Routes) to {{ inventory_hostname }}
+      ansible.builtin.include_tasks: tasks/apply_do.yml
+      vars:
+        do_payload: "{{ lookup('ansible.builtin.template', '../templates/do_vpc2_edge.json.j2') | from_json }}"
+
+    - name: Deploy AS3 Gateway Service ({{ external_sec_ip }}:80 -> {{ vpc1_failover_vip }}:80) on {{ inventory_hostname }}
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/shared/appsvcs/declare"
+        method: POST
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        timeout: 120
+        body_format: json
+        body: "{{ lookup('ansible.builtin.template', '../templates/as3_vpc2_edge.json.j2') | from_json }}"
+        status_code: [200]
+      changed_when: true

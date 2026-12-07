@@ -1,0 +1,55 @@
+---
+- name: Resolve BIG-IP Admin Credentials from AWS Secrets Manager
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Resolve BIG-IP admin password
+      ansible.builtin.include_tasks: tasks/resolve_password.yml
+
+- name: Initialize VPC2 Edge BIG-IP Credentials & Bash Shell (Jump Host Prerequisite)
+  hosts: bigip_vpc2_active_active
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Bootstrap VPC2 BIG-IP auth and shell
+      ansible.builtin.include_tasks: tasks/init_bigip_auth.yml
+
+- name: Open Local SSH Port-Forward Tunnel to Internal VPC1 BIG-IPs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Ensure VPC1 management tunnel is open
+      ansible.builtin.include_tasks: tasks/manage_vpc1_tunnel.yml
+      vars:
+        tunnel_action: open
+
+- name: Initialize Internal VPC1 BIG-IP Credentials & Bash Shell
+  hosts: bigip_vpc1_active_standby
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Bootstrap VPC1 BIG-IP auth and shell
+      ansible.builtin.include_tasks: tasks/init_bigip_auth.yml
+
+- name: Install F5 Automation Toolchain Extensions (DO, AS3, and CFE) on All BIG-IPs
+  hosts: bigip_all
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Ensure Declarative Onboarding (DO) and AS3 are installed
+      ansible.builtin.include_tasks: tasks/install_atc_extension.yml
+      loop:
+        - do
+        - as3
+      loop_control:
+        loop_var: ext_key
+
+    - name: Ensure Cloud Failover Extension (CFE) is installed on VPC1 Active/Standby BIG-IPs
+      when: install_cfe | default(false) | bool
+      ansible.builtin.include_tasks: tasks/install_atc_extension.yml
+      loop:
+        - cfe
+      loop_control:
+        loop_var: ext_key

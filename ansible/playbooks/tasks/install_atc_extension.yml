@@ -1,0 +1,96 @@
+---
+# Reusable task file: Idempotently install an F5 Automation Toolchain RPM (do, as3, or cfe)
+# Expected loop variable: ext_key ('do', 'as3', or 'cfe')
+
+- name: "Check if {{ ext_key | upper }} extension is already installed on {{ inventory_hostname }}"
+  ansible.builtin.uri:
+    url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}{{ f5_atc_repos[ext_key].info_endpoint }}"
+    method: GET
+    user: "{{ bigip_admin_user }}"
+    password: "{{ resolved_bigip_password }}"
+    force_basic_auth: true
+    validate_certs: false
+    status_code: [200, 404]
+  register: ext_check
+  changed_when: false
+
+- name: "Download and install {{ ext_key | upper }} RPM on {{ inventory_hostname }} when missing"
+  when: ext_check.status == 404
+  block:
+    - name: "Query GitHub Releases API for {{ ext_key | upper }} {{ f5_atc_repos[ext_key].tag }} RPM URL"
+      ansible.builtin.uri:
+        url: "https://api.github.com/repos/{{ f5_atc_repos[ext_key].repo }}/releases/tags/{{ f5_atc_repos[ext_key].tag }}"
+        method: GET
+        return_content: true
+      register: gh_release
+      changed_when: false
+
+    - name: "Select .noarch.rpm download asset for {{ ext_key | upper }}"
+      ansible.builtin.set_fact:
+        atc_rpm_asset: >-
+          {{ (gh_release.json.assets
+              | selectattr('name', 'search', '\.noarch\.rpm$')
+              | rejectattr('name', 'search', '\.sha256$')
+              | list | first) }}
+
+    - name: "Download {{ atc_rpm_asset.name }} directly onto {{ inventory_hostname }}"
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/util/bash"
+        method: POST
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        timeout: 180
+        body_format: json
+        body:
+          command: "run"
+          utilCmdArgs: "-c 'mkdir -p /var/config/rest/downloads && curl -fsSL --retry 3 -o /var/config/rest/downloads/{{ atc_rpm_asset.name }} {{ atc_rpm_asset.browser_download_url }}'"
+        status_code: [200]
+      changed_when: true
+
+    - name: "Start iControl LX package installation for {{ atc_rpm_asset.name }} on {{ inventory_hostname }}"
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/shared/iapp/package-management-tasks"
+        method: POST
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        body_format: json
+        body:
+          operation: "INSTALL"
+          packageFilePath: "/var/config/rest/downloads/{{ atc_rpm_asset.name }}"
+        status_code: [200, 202]
+      register: pkg_install_task
+      changed_when: true
+
+    - name: "Wait for {{ ext_key | upper }} RPM installation task to finish on {{ inventory_hostname }}"
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/shared/iapp/package-management-tasks/{{ pkg_install_task.json.id }}"
+        method: GET
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+      register: pkg_install_poll
+      retries: 30
+      delay: 5
+      until: pkg_install_poll.json.status in ['FINISHED', 'FAILED']
+      failed_when: pkg_install_poll.json.status == 'FAILED'
+      changed_when: false
+
+    - name: "Wait until {{ ext_key | upper }} REST endpoint responds HTTP 200 on {{ inventory_hostname }}"
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}{{ f5_atc_repos[ext_key].info_endpoint }}"
+        method: GET
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        status_code: [200]
+      register: ext_ready
+      retries: 24
+      delay: 5
+      until: ext_ready.status == 200
+      changed_when: false

@@ -1,0 +1,108 @@
+---
+# Example Ansible inventory (automatically generated as inventory/hosts.yml by `terraform apply`)
+all:
+  vars:
+    aws_region: "us-east-1"
+    environment_prefix: "f5-poc"
+    ansible_ssh_private_key_file: "~/.ssh/my-aws-keypair.pem"
+    use_vpc2_jump_host: true
+    vpc2_jump_host: "203.0.113.50"
+    bigip_secret_arn: "arn:aws:secretsmanager:us-east-1:123456789012:secret:f5-poc-bigip-admin-xxxx"
+    cfe_state_bucket: "f5-poc-cfe-state-xxxx"
+    cfe_label: "f5-poc-vpc1-ha"
+    vpc1_external_rtb_id: "rtb-0123456789abcdef0"
+    vpc1_internal_rtb_id: "rtb-0123456789abcdef1"
+    public_nlb_dns: "f5-poc-public-nlb-xxxx.elb.us-east-1.amazonaws.com"
+    vpc1_cidr: "10.1.0.0/16"
+    vpc1_failover_vip_cidr: "192.168.100.0/24"
+    vpc1_failover_vip: "192.168.100.10"
+    nginx_private_ip: "10.1.12.50"
+    vpc1_bigip1_external_ip: "10.1.11.11"
+    vpc1_bigip2_external_ip: "10.1.21.11"
+    vpc1_bigip1_internal_ip: "10.1.12.11"
+    vpc1_bigip2_internal_ip: "10.1.22.11"
+
+  children:
+    bigip_vpc2_active_active:
+      hosts:
+        vpc2_bigip1:
+          ansible_host: "203.0.113.50"
+          mgmt_private_ip: "10.2.10.11"
+          bigip_rest_host: "203.0.113.50"
+          bigip_rest_port: 443
+          bigip_hostname: "bigip1.vpc2.edge"
+          dns_server: "10.2.0.2"
+          external_ip: "10.2.11.11"
+          external_sec_ip: "10.2.11.101"
+          external_gw: "10.2.11.1"
+          internal_ip: "10.2.12.11"
+          internal_sec_ip: "10.2.12.101"
+          internal_gw: "10.2.12.1"
+          as3_declaration_id: "vpc2_edge_active_active_az1"
+          install_cfe: false
+        vpc2_bigip2:
+          ansible_host: "203.0.113.51"
+          mgmt_private_ip: "10.2.20.11"
+          bigip_rest_host: "203.0.113.51"
+          bigip_rest_port: 443
+          bigip_hostname: "bigip2.vpc2.edge"
+          dns_server: "10.2.0.2"
+          external_ip: "10.2.21.11"
+          external_sec_ip: "10.2.21.101"
+          external_gw: "10.2.21.1"
+          internal_ip: "10.2.22.11"
+          internal_sec_ip: "10.2.22.101"
+          internal_gw: "10.2.22.1"
+          as3_declaration_id: "vpc2_edge_active_active_az2"
+          install_cfe: false
+
+    bigip_vpc1_active_standby:
+      hosts:
+        vpc1_bigip1:
+          ansible_host: "10.1.10.11"
+          mgmt_private_ip: "10.1.10.11"
+          bigip_rest_host: "127.0.0.1"
+          bigip_rest_port: 18441
+          ha_role: "active"
+          bigip_hostname: "bigip1.vpc1.internal"
+          peer_hostname: "bigip2.vpc1.internal"
+          peer_mgmt_ip: "10.1.20.11"
+          dns_server: "10.1.0.2"
+          external_ip: "10.1.11.11"
+          external_sec_ip: "10.1.11.101"
+          external_gw: "10.1.11.1"
+          internal_ip: "10.1.12.11"
+          internal_sec_ip: "10.1.12.101"
+          internal_gw: "10.1.12.1"
+          peer_internal_cidr: "10.1.22.0/24"
+          install_cfe: true
+        vpc1_bigip2:
+          ansible_host: "10.1.20.11"
+          mgmt_private_ip: "10.1.20.11"
+          bigip_rest_host: "127.0.0.1"
+          bigip_rest_port: 18442
+          ha_role: "standby"
+          bigip_hostname: "bigip2.vpc1.internal"
+          peer_hostname: "bigip1.vpc1.internal"
+          peer_mgmt_ip: "10.1.10.11"
+          dns_server: "10.1.0.2"
+          external_ip: "10.1.21.11"
+          external_sec_ip: "10.1.21.101"
+          external_gw: "10.1.21.1"
+          internal_ip: "10.1.22.11"
+          internal_sec_ip: "10.1.22.101"
+          internal_gw: "10.1.22.1"
+          peer_internal_cidr: "10.1.12.0/24"
+          install_cfe: true
+
+    bigip_all:
+      children:
+        bigip_vpc2_active_active: {}
+        bigip_vpc1_active_standby: {}
+
+    nginx_backends:
+      hosts:
+        ubuntu_nginx:
+          ansible_host: "10.1.12.50"
+          ansible_user: "ubuntu"
+          availability_zone: "us-east-1a"

@@ -1,0 +1,8 @@
+---
+# Playbooks use built-in ansible.builtin modules (uri, raw, command, apt, template, service)
+# so they run with stock ansible-core out of the box. Optional collections for AWS/F5 extensions:
+collections:
+  - name: amazon.aws
+    version: ">=7.0.0"
+  - name: f5networks.f5_modules
+    version: ">=1.28.0"

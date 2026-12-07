@@ -1,0 +1,47 @@
+{
+  "class": "AS3",
+  "action": "deploy",
+  "persist": true,
+  "declaration": {
+    "class": "ADC",
+    "schemaVersion": "3.45.0",
+    "id": "{{ as3_declaration_id }}",
+    "Edge_Tier": {
+      "class": "Tenant",
+      "Public_Gateway": {
+        "class": "Application",
+        "serviceMain": {
+          "class": "Service_HTTP",
+          "virtualAddresses": [
+            "{{ external_sec_ip }}"
+          ],
+          "virtualPort": 80,
+          "snat": {
+            "use": "internal_snat_pool"
+          },
+          "pool": "vpc1_active_standby_vip_pool"
+        },
+        "internal_snat_pool": {
+          "class": "SNAT_Pool",
+          "snatAddresses": [
+            "{{ internal_sec_ip }}"
+          ]
+        },
+        "vpc1_active_standby_vip_pool": {
+          "class": "Pool",
+          "monitors": [
+            "http"
+          ],
+          "members": [
+            {
+              "servicePort": 80,
+              "serverAddresses": [
+                "{{ vpc1_failover_vip }}"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

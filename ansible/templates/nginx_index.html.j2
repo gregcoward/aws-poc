@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>F5 Multi-VPC Backend NGINX</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; line-height: 1.5; }
+    .card { max-width: 680px; padding: 1.5rem; border: 1px solid #cbd5e1; border-radius: 8px; }
+    code { background: #f1f5f9; padding: 0.2rem 0.4rem; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>F5 BIG-IP Multi-VPC Architecture Verified (Ansible Managed)</h1>
+    <p><strong>Traffic Path:</strong> Public Internet &rarr; VPC2 Public NLB &rarr; VPC2 Active/Active BIG-IPs &rarr; AWS Transit Gateway &rarr; VPC1 Active/Standby BIG-IP VIP (<code>{{ vpc1_failover_vip }}</code>) &rarr; Ubuntu NGINX</p>
+    <ul>
+      <li><strong>Backend Host:</strong> <code>{{ ansible_fqdn | default(inventory_hostname) }}</code></li>
+      <li><strong>Backend IP (VPC1 Internal Subnet):</strong> <code>{{ ansible_host }}</code></li>
+      <li><strong>Availability Zone:</strong> <code>{{ availability_zone }}</code></li>
+    </ul>
+  </div>
+</body>
+</html>

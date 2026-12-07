@@ -1,0 +1,52 @@
+{
+  "class": "Cloud_Failover",
+  "environment": "aws",
+  "controls": {
+    "class": "Controls",
+    "logLevel": "info"
+  },
+  "externalStorage": {
+    "scopingName": "{{ cfe_state_bucket }}"
+  },
+  "failoverAddresses": {
+    "enabled": true,
+    "scopingTags": {
+      "f5_cloud_failover_label": "{{ cfe_label }}"
+    }
+  },
+  "failoverRoutes": {
+    "enabled": true,
+    "routeGroupDefinitions": [
+      {
+        "scopingName": "{{ vpc1_external_rtb_id }}",
+        "scopingAddressRanges": [
+          {
+            "range": "{{ vpc1_failover_vip_cidr }}"
+          }
+        ],
+        "defaultNextHopAddresses": {
+          "discoveryType": "static",
+          "items": [
+            "{{ vpc1_bigip1_external_ip }}",
+            "{{ vpc1_bigip2_external_ip }}"
+          ]
+        }
+      },
+      {
+        "scopingName": "{{ vpc1_internal_rtb_id }}",
+        "scopingAddressRanges": [
+          {
+            "range": "{{ vpc1_failover_vip_cidr }}"
+          }
+        ],
+        "defaultNextHopAddresses": {
+          "discoveryType": "static",
+          "items": [
+            "{{ vpc1_bigip1_internal_ip }}",
+            "{{ vpc1_bigip2_internal_ip }}"
+          ]
+        }
+      }
+    ]
+  }
+}

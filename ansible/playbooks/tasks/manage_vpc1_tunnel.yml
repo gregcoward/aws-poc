@@ -1,0 +1,40 @@
+---
+# Reusable task file: Open or close local SSH port-forwarding tunnel through vpc2_bigip1 to private VPC1 BIG-IPs
+# Expected variable: tunnel_action ('open' or 'close')
+
+- name: "Check if VPC1 SSH control socket is already active"
+  when:
+    - use_vpc2_jump_host | bool
+    - tunnel_action == 'open'
+  ansible.builtin.command:
+    cmd: "ssh -S {{ vpc1_tunnel_control_socket }} -O check admin@{{ vpc2_jump_host }}"
+  register: tunnel_check
+  failed_when: false
+  changed_when: false
+
+- name: "Open ephemeral local SSH port-forwards to private VPC1 BIG-IPs via {{ vpc2_jump_host }}"
+  when:
+    - use_vpc2_jump_host | bool
+    - tunnel_action == 'open'
+    - tunnel_check.rc | default(1) != 0
+  ansible.builtin.command:
+    cmd: >-
+      ssh -f -N -M
+      -S {{ vpc1_tunnel_control_socket }}
+      -i {{ ansible_ssh_private_key_file }}
+      -o StrictHostKeyChecking=no
+      -o UserKnownHostsFile=/dev/null
+      -o ExitOnForwardFailure=yes
+      -L 127.0.0.1:{{ vpc1_bigip1_local_tunnel_port }}:{{ hostvars['vpc1_bigip1'].mgmt_private_ip }}:443
+      -L 127.0.0.1:{{ vpc1_bigip2_local_tunnel_port }}:{{ hostvars['vpc1_bigip2'].mgmt_private_ip }}:443
+      admin@{{ vpc2_jump_host }}
+  changed_when: true
+
+- name: "Close ephemeral local SSH port-forwards to VPC1 BIG-IPs"
+  when:
+    - use_vpc2_jump_host | bool
+    - tunnel_action == 'close'
+  ansible.builtin.command:
+    cmd: "ssh -S {{ vpc1_tunnel_control_socket }} -O exit admin@{{ vpc2_jump_host }}"
+  failed_when: false
+  changed_when: false

@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "1.0.0",
+  "class": "Device",
+  "async": true,
+  "label": "VPC2 Active/Active BIG-IP Declarative Onboarding",
+  "Common": {
+    "class": "Tenant",
+    "hostname": "{{ bigip_hostname }}",
+    "mySystem": {
+      "class": "System",
+      "cliInactivityTimeout": 1200,
+      "consoleInactivityTimeout": 1200
+    },
+    "myDns": {
+      "class": "DNS",
+      "nameServers": [
+        "{{ dns_server }}"
+      ]
+    },
+    "myNtp": {
+      "class": "NTP",
+      "servers": [
+        "169.254.169.123"
+      ],
+      "timezone": "UTC"
+    },
+    "admin": {
+      "class": "User",
+      "userType": "regular",
+      "password": "{{ resolved_bigip_password }}",
+      "shell": "bash"
+    },
+    "external": {
+      "class": "VLAN",
+      "tag": 4094,
+      "mtu": 1500,
+      "interfaces": [
+        {
+          "name": "1.1",
+          "tagged": false
+        }
+      ]
+    },
+    "internal": {
+      "class": "VLAN",
+      "tag": 4093,
+      "mtu": 1500,
+      "interfaces": [
+        {
+          "name": "1.2",
+          "tagged": false
+        }
+      ]
+    },
+    "externalSelf": {
+      "class": "SelfIp",
+      "address": "{{ external_ip }}/24",
+      "vlan": "external",
+      "allowService": "default",
+      "trafficGroup": "traffic-group-local-only"
+    },
+    "externalSecondarySelf": {
+      "class": "SelfIp",
+      "address": "{{ external_sec_ip }}/24",
+      "vlan": "external",
+      "allowService": "default",
+      "trafficGroup": "traffic-group-local-only"
+    },
+    "internalSelf": {
+      "class": "SelfIp",
+      "address": "{{ internal_ip }}/24",
+      "vlan": "internal",
+      "allowService": "default",
+      "trafficGroup": "traffic-group-local-only"
+    },
+    "internalSecondarySelf": {
+      "class": "SelfIp",
+      "address": "{{ internal_sec_ip }}/24",
+      "vlan": "internal",
+      "allowService": "default",
+      "trafficGroup": "traffic-group-local-only"
+    },
+    "defaultRoute": {
+      "class": "Route",
+      "network": "default",
+      "gw": "{{ external_gw }}",
+      "mtu": 1500
+    },
+    "vpc1VipRoute": {
+      "class": "Route",
+      "network": "{{ vpc1_failover_vip_cidr }}",
+      "gw": "{{ internal_gw }}",
+      "mtu": 1500
+    },
+    "vpc1CidrRoute": {
+      "class": "Route",
+      "network": "{{ vpc1_cidr }}",
+      "gw": "{{ internal_gw }}",
+      "mtu": 1500
+    }
+  }
+}

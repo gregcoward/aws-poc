@@ -1,0 +1,39 @@
+{
+  "class": "AS3",
+  "action": "deploy",
+  "persist": true,
+  "declaration": {
+    "class": "ADC",
+    "schemaVersion": "3.45.0",
+    "id": "vpc1_internal_active_standby_app",
+    "Internal_Tier": {
+      "class": "Tenant",
+      "Web_App": {
+        "class": "Application",
+        "serviceMain": {
+          "class": "Service_HTTP",
+          "virtualAddresses": [
+            "{{ vpc1_failover_vip }}"
+          ],
+          "virtualPort": 80,
+          "snat": "auto",
+          "pool": "nginx_backend_pool"
+        },
+        "nginx_backend_pool": {
+          "class": "Pool",
+          "monitors": [
+            "http"
+          ],
+          "members": [
+            {
+              "servicePort": 80,
+              "serverAddresses": [
+                "{{ nginx_private_ip }}"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

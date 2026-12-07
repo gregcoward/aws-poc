@@ -1,0 +1,312 @@
+#!/bin/bash
+mkdir -p /config/cloud /var/log/cloud
+exec > >(tee -a /var/log/cloud/startup-script.log) 2>&1
+
+cat << 'EOF' > /config/cloud/runtime-init-base.yaml
+---
+controls:
+  logLevel: info
+  logFilename: /var/log/cloud/bigIpRuntimeInit.log
+runtime_parameters:
+  - name: ADMIN_PASS
+    type: secret
+    secretProvider:
+      environment: aws
+      type: SecretsManager
+      version: AWSCURRENT
+      secretId: ${secret_arn}
+extension_packages:
+  install_operations:
+    - extensionType: do
+      extensionVersion: ${do_version}
+    - extensionType: as3
+      extensionVersion: ${as3_version}
+    - extensionType: cfe
+      extensionVersion: ${cfe_version}
+extension_services:
+  service_operations:
+    - extensionType: do
+      type: inline
+      value:
+        schemaVersion: 1.0.0
+        class: Device
+        async: true
+        label: VPC1 BIG-IP 1 Base Onboarding
+        Common:
+          class: Tenant
+          hostname: ${hostname}
+          mySystem:
+            class: System
+            cliInactivityTimeout: 1200
+            consoleInactivityTimeout: 1200
+          myDns:
+            class: DNS
+            nameServers:
+              - ${dns_server}
+          myNtp:
+            class: NTP
+            servers:
+              - 169.254.169.123
+            timezone: UTC
+          admin:
+            class: User
+            userType: regular
+            password: '{{{ADMIN_PASS}}}'
+            shell: bash
+          external:
+            class: VLAN
+            tag: 4094
+            mtu: 1500
+            interfaces:
+              - name: '1.1'
+                tagged: false
+          internal:
+            class: VLAN
+            tag: 4093
+            mtu: 1500
+            interfaces:
+              - name: '1.2'
+                tagged: false
+          externalSelf:
+            class: SelfIp
+            address: ${external_ip}/24
+            vlan: external
+            allowService: default
+            trafficGroup: traffic-group-local-only
+          externalSecondarySelf:
+            class: SelfIp
+            address: ${external_sec_ip}/24
+            vlan: external
+            allowService: default
+            trafficGroup: traffic-group-local-only
+          internalSelf:
+            class: SelfIp
+            address: ${internal_ip}/24
+            vlan: internal
+            allowService: all
+            trafficGroup: traffic-group-local-only
+          internalSecondarySelf:
+            class: SelfIp
+            address: ${internal_sec_ip}/24
+            vlan: internal
+            allowService: default
+            trafficGroup: traffic-group-local-only
+          defaultRoute:
+            class: Route
+            network: default
+            gw: ${external_gw}
+            mtu: 1500
+          peerInternalSubnetRoute:
+            class: Route
+            network: ${peer_internal_cidr}
+            gw: ${internal_gw}
+            mtu: 1500
+          configsync:
+            class: ConfigSync
+            configsyncIp: /Common/internalSelf/address
+          failoverAddress:
+            class: FailoverUnicast
+            address: /Common/internalSelf/address
+EOF
+
+cat << 'EOF' > /config/cloud/runtime-init-cluster.yaml
+---
+controls:
+  logLevel: info
+  logFilename: /var/log/cloud/bigIpRuntimeInitCluster.log
+runtime_parameters:
+  - name: ADMIN_PASS
+    type: secret
+    secretProvider:
+      environment: aws
+      type: SecretsManager
+      version: AWSCURRENT
+      secretId: ${secret_arn}
+extension_services:
+  service_operations:
+    - extensionType: do
+      type: inline
+      value:
+        schemaVersion: 1.0.0
+        class: Device
+        async: true
+        label: VPC1 BIG-IP 1 Active/Standby Cluster Formation
+        Common:
+          class: Tenant
+          hostname: ${hostname}
+          mySystem:
+            class: System
+            cliInactivityTimeout: 1200
+            consoleInactivityTimeout: 1200
+          myDns:
+            class: DNS
+            nameServers:
+              - ${dns_server}
+          myNtp:
+            class: NTP
+            servers:
+              - 169.254.169.123
+            timezone: UTC
+          admin:
+            class: User
+            userType: regular
+            password: '{{{ADMIN_PASS}}}'
+            shell: bash
+          external:
+            class: VLAN
+            tag: 4094
+            mtu: 1500
+            interfaces:
+              - name: '1.1'
+                tagged: false
+          internal:
+            class: VLAN
+            tag: 4093
+            mtu: 1500
+            interfaces:
+              - name: '1.2'
+                tagged: false
+          externalSelf:
+            class: SelfIp
+            address: ${external_ip}/24
+            vlan: external
+            allowService: default
+            trafficGroup: traffic-group-local-only
+          externalSecondarySelf:
+            class: SelfIp
+            address: ${external_sec_ip}/24
+            vlan: external
+            allowService: default
+            trafficGroup: traffic-group-local-only
+          internalSelf:
+            class: SelfIp
+            address: ${internal_ip}/24
+            vlan: internal
+            allowService: all
+            trafficGroup: traffic-group-local-only
+          internalSecondarySelf:
+            class: SelfIp
+            address: ${internal_sec_ip}/24
+            vlan: internal
+            allowService: default
+            trafficGroup: traffic-group-local-only
+          defaultRoute:
+            class: Route
+            network: default
+            gw: ${external_gw}
+            mtu: 1500
+          peerInternalSubnetRoute:
+            class: Route
+            network: ${peer_internal_cidr}
+            gw: ${internal_gw}
+            mtu: 1500
+          configsync:
+            class: ConfigSync
+            configsyncIp: /Common/internalSelf/address
+          failoverAddress:
+            class: FailoverUnicast
+            address: /Common/internalSelf/address
+          trustPeer:
+            class: DeviceTrust
+            localUsername: admin
+            localPassword: '{{{ADMIN_PASS}}}'
+            remoteHost: ${peer_mgmt_ip}
+            remoteUsername: admin
+            remotePassword: '{{{ADMIN_PASS}}}'
+          failoverGroup:
+            class: DeviceGroup
+            type: sync-failover
+            members:
+              - ${hostname}
+              - ${peer_hostname}
+            owner: /Common/failoverGroup/members/0
+            autoSync: true
+            saveOnAutoSync: true
+            networkFailover: true
+            fullLoadOnSync: false
+            asmSync: false
+    - extensionType: cfe
+      type: inline
+      value:
+        class: Cloud_Failover
+        environment: aws
+        controls:
+          class: Controls
+          logLevel: info
+        externalStorage:
+          scopingName: ${cfe_state_bucket}
+        failoverAddresses:
+          enabled: true
+          scopingTags:
+            f5_cloud_failover_label: ${cfe_label}
+        failoverRoutes:
+          enabled: true
+          routeGroupDefinitions:
+            - scopingName: ${vpc1_external_rtb_id}
+              scopingAddressRanges:
+                - range: ${failover_vip_cidr}
+              defaultNextHopAddresses:
+                discoveryType: static
+                items:
+                  - ${bigip1_external_ip}
+                  - ${bigip2_external_ip}
+            - scopingName: ${vpc1_internal_rtb_id}
+              scopingAddressRanges:
+                - range: ${failover_vip_cidr}
+              defaultNextHopAddresses:
+                discoveryType: static
+                items:
+                  - ${bigip1_internal_ip}
+                  - ${bigip2_internal_ip}
+    - extensionType: as3
+      type: inline
+      value:
+        class: AS3
+        action: deploy
+        persist: true
+        declaration:
+          class: ADC
+          schemaVersion: 3.45.0
+          id: vpc1_internal_active_standby_app
+          Internal_Tier:
+            class: Tenant
+            Web_App:
+              class: Application
+              serviceMain:
+                class: Service_HTTP
+                virtualAddresses:
+                  - ${failover_vip}
+                virtualPort: 80
+                snat: auto
+                pool: nginx_backend_pool
+              nginx_backend_pool:
+                class: Pool
+                monitors:
+                  - http
+                members:
+                  - servicePort: 80
+                    serverAddresses:
+                      - ${nginx_private_ip}
+EOF
+
+INSTALLER="/var/tmp/f5-bigip-runtime-init-${runtime_init_version}-1.gz.run"
+for i in $(seq 1 10); do
+  curl -fv --retry 3 --retry-delay 5 -L \
+    "https://cdn.f5.com/product/cloudsolutions/f5-bigip-runtime-init/v${runtime_init_version}/dist/f5-bigip-runtime-init-${runtime_init_version}-1.gz.run" \
+    -o "$INSTALLER" && break
+  sleep 10
+done
+bash "$INSTALLER" -- '--cloud aws'
+f5-bigip-runtime-init --config-file /config/cloud/runtime-init-base.yaml
+
+echo "Waiting for Standby BIG-IP 2 (${peer_internal_ip}:4353) to finish base onboarding..."
+for attempt in $(seq 1 60); do
+  if timeout 3 bash -c '</dev/tcp/${peer_internal_ip}/4353' 2>/dev/null; then
+    echo "Standby BIG-IP 2 internal DSC port is ready."
+    sleep 20
+    break
+  fi
+  sleep 10
+done
+
+f5-bigip-runtime-init --config-file /config/cloud/runtime-init-cluster.yaml

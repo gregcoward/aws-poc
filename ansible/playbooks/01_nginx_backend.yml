@@ -1,0 +1,40 @@
+---
+- name: Configure Backend Ubuntu NGINX Web Server in Internal VPC1
+  hosts: nginx_backends
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Wait for SSH connectivity to Ubuntu NGINX VM (via VPC2 jump host if enabled)
+      ansible.builtin.wait_for_connection:
+        timeout: 180
+        sleep: 5
+
+  tasks:
+    - name: Install NGINX web server package
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Deploy backend NGINX verification HTML page
+      ansible.builtin.template:
+        src: ../templates/nginx_index.html.j2
+        dest: /var/www/html/index.html
+        owner: www-data
+        group: www-data
+        mode: "0644"
+      notify: Reload NGINX
+
+    - name: Ensure NGINX service is enabled and running
+      ansible.builtin.service:
+        name: nginx
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reload NGINX
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded

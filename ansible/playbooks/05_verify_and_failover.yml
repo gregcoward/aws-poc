@@ -1,0 +1,105 @@
+---
+# End-to-End Verification & Optional Live CFE Failover Test
+# Run live failover test with: ansible-playbook playbooks/05_verify_and_failover.yml -e test_cfe_failover=true
+
+- name: Verify Multi-VPC End-to-End Traffic Flow and CFE Readiness
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    test_cfe_failover: false
+
+  tasks:
+    - name: Resolve BIG-IP admin password if running standalone
+      when: resolved_bigip_password is not defined
+      ansible.builtin.include_tasks: tasks/resolve_password.yml
+
+    - name: Ensure VPC1 management tunnel is open
+      ansible.builtin.include_tasks: tasks/manage_vpc1_tunnel.yml
+      vars:
+        tunnel_action: open
+
+    - name: Verify CFE inspection status on VPC1 Active BIG-IP 1
+      ansible.builtin.uri:
+        url: "https://{{ hostvars['vpc1_bigip1'].bigip_rest_host }}:{{ hostvars['vpc1_bigip1'].bigip_rest_port }}/mgmt/shared/cloud-failover/inspect"
+        method: GET
+        user: "{{ bigip_admin_user }}"
+        password: "{{ hostvars['localhost'].resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        status_code: [200]
+      register: cfe_inspect
+      changed_when: false
+
+    - name: Verify end-to-end HTTP response through Public NLB -> VPC2 Active/Active -> TGW -> VPC1 Active/Standby -> NGINX
+      ansible.builtin.uri:
+        url: "http://{{ public_nlb_dns }}/"
+        method: GET
+        return_content: true
+        status_code: [200]
+      register: e2e_http
+      retries: 24
+      delay: 10
+      until: e2e_http.status == 200 and ('F5 BIG-IP Multi-VPC Architecture Verified' in (e2e_http.content | default('')))
+      changed_when: false
+
+    - name: Display verified application response summary
+      ansible.builtin.debug:
+        msg:
+          - "End-to-End Public URL: http://{{ public_nlb_dns }}/"
+          - "HTTP Status: {{ e2e_http.status }}"
+          - "VPC1 Active BIG-IP CFE Failover State: {{ cfe_inspect.json.instance | default('Ready') }}"
+
+    - name: Execute Live Cross-AZ CFE Failover Test (when -e test_cfe_failover=true)
+      when: test_cfe_failover | bool
+      block:
+        - name: Trigger HA failover from VPC1 BIG-IP 1 (AZ1) to Standby BIG-IP 2 (AZ2)
+          ansible.builtin.uri:
+            url: "https://{{ hostvars['vpc1_bigip1'].bigip_rest_host }}:{{ hostvars['vpc1_bigip1'].bigip_rest_port }}/mgmt/tm/sys/failover"
+            method: POST
+            user: "{{ bigip_admin_user }}"
+            password: "{{ hostvars['localhost'].resolved_bigip_password }}"
+            force_basic_auth: true
+            validate_certs: false
+            body_format: json
+            body:
+              command: "run"
+              standby: true
+            status_code: [200]
+          changed_when: true
+
+        - name: Wait 20s for CFE to update VPC1 AWS Route Tables to Standby BIG-IP 2 ENIs
+          ansible.builtin.pause:
+            seconds: 20
+
+        - name: Verify uninterrupted end-to-end HTTP traffic after cross-AZ CFE failover to AZ2
+          ansible.builtin.uri:
+            url: "http://{{ public_nlb_dns }}/"
+            method: GET
+            return_content: true
+            status_code: [200]
+          register: post_failover_http
+          retries: 12
+          delay: 5
+          until: post_failover_http.status == 200 and ('F5 BIG-IP Multi-VPC Architecture Verified' in (post_failover_http.content | default('')))
+          changed_when: false
+
+        - name: Inspect AWS Route Table target updated by CFE
+          ansible.builtin.command:
+            cmd: >-
+              aws ec2 describe-route-tables
+              --region {{ aws_region }}
+              --route-table-ids {{ vpc1_external_rtb_id }}
+              --query "RouteTables[0].Routes[?DestinationCidrBlock=='{{ vpc1_failover_vip_cidr }}'].NetworkInterfaceId"
+              --output text
+          register: rtb_post_failover
+          changed_when: false
+
+        - name: Display post-failover route table verification
+          ansible.builtin.debug:
+            msg: "Post-failover {{ vpc1_failover_vip_cidr }} next-hop ENI in {{ vpc1_external_rtb_id }}: {{ rtb_post_failover.stdout }}"
+
+    - name: Close local SSH management tunnel to VPC1 BIG-IPs
+      ansible.builtin.include_tasks: tasks/manage_vpc1_tunnel.yml
+      vars:
+        tunnel_action: close
