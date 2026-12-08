@@ -2,6 +2,16 @@
 # AUTO-GENERATE ANSIBLE INVENTORY FROM TERRAFORM STATE
 # ==============================================================================
 
+locals {
+  resolved_ssh_private_key_path = (
+    fileexists(pathexpand(var.ssh_private_key_path))
+    ? abspath(pathexpand(var.ssh_private_key_path))
+    : fileexists("${path.module}/../${var.ssh_private_key_path}")
+    ? abspath("${path.module}/../${var.ssh_private_key_path}")
+    : pathexpand(var.ssh_private_key_path)
+  )
+}
+
 resource "local_file" "ansible_inventory" {
   filename        = "${path.module}/../ansible/inventory/hosts.yml"
   file_permission = "0600"
@@ -9,7 +19,7 @@ resource "local_file" "ansible_inventory" {
   content = templatefile("${path.module}/templates/ansible_hosts.yml.tftpl", {
     aws_region           = var.aws_region
     environment_prefix   = var.environment_prefix
-    ssh_private_key_path = var.ssh_private_key_path
+    ssh_private_key_path = local.resolved_ssh_private_key_path
     use_vpc2_jump_host   = var.deploy_vpc2_mgmt_eips
     bigip_secret_arn     = aws_secretsmanager_secret.bigip_admin.arn
     cfe_state_bucket     = aws_s3_bucket.cfe_state.id

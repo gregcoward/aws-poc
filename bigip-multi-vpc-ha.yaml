@@ -428,6 +428,7 @@ Resources:
           for i in $(seq 1 10); do curl -fSL --retry 3 "https://cdn.f5.com/product/cloudsolutions/f5-bigip-runtime-init/v${RuntimeInitVersion}/dist/f5-bigip-runtime-init-${RuntimeInitVersion}-1.gz.run" -o "$PKG" && break; sleep 10; done
           bash "$PKG" -- '--cloud aws'
           f5-bigip-runtime-init --config-file /config/cloud/runtime-init-conf.yaml
+          tmsh modify sys sshd include "AllowTcpForwarding yes" && tmsh save sys config
       Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-bigip2-standby-az2' }]
 
   # --- VPC1 BIG-IP 1 Instance (AZ1 - Active) ---
@@ -635,6 +636,7 @@ Resources:
           for i in $(seq 1 10); do curl -fSL --retry 3 "https://cdn.f5.com/product/cloudsolutions/f5-bigip-runtime-init/v${RuntimeInitVersion}/dist/f5-bigip-runtime-init-${RuntimeInitVersion}-1.gz.run" -o "$PKG" && break; sleep 10; done
           bash "$PKG" -- '--cloud aws'
           f5-bigip-runtime-init --config-file /config/cloud/runtime-init-conf.yaml
+          tmsh modify sys sshd include "AllowTcpForwarding yes" && tmsh save sys config
       Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-bigip1-active-az1' }]
 
   # --- VPC2 BIG-IP 2 Instance (AZ2 - Active/Active) ---
@@ -715,6 +717,7 @@ Resources:
           for i in $(seq 1 10); do curl -fSL --retry 3 "https://cdn.f5.com/product/cloudsolutions/f5-bigip-runtime-init/v${RuntimeInitVersion}/dist/f5-bigip-runtime-init-${RuntimeInitVersion}-1.gz.run" -o "$PKG" && break; sleep 10; done
           bash "$PKG" -- '--cloud aws'
           f5-bigip-runtime-init --config-file /config/cloud/runtime-init-conf.yaml
+          tmsh modify sys sshd include "AllowTcpForwarding yes" && tmsh save sys config
       Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-bigip2-active-az2' }]
 
   # --- Public-Facing Network Load Balancer in VPC2 ---

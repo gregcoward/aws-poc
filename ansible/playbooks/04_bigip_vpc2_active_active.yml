@@ -16,7 +16,21 @@
     - name: Apply Declarative Onboarding (VLANs, Primary & Secondary Self-IPs, TGW Routes) to {{ inventory_hostname }}
       ansible.builtin.include_tasks: tasks/apply_do.yml
       vars:
-        do_payload: "{{ lookup('ansible.builtin.template', '../templates/do_vpc2_edge.json.j2') | from_json }}"
+        do_payload: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../templates/do_vpc2_edge.json.j2') | from_json }}"
+
+    - name: Persist AllowTcpForwarding yes in sys sshd after DO ({{ inventory_hostname }})
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/sys/sshd"
+        method: PATCH
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        body_format: json
+        body:
+          include: "AllowTcpForwarding yes"
+        status_code: [200]
+      changed_when: false
 
     - name: Deploy AS3 Gateway Service ({{ external_sec_ip }}:80 -> {{ vpc1_failover_vip }}:80) on {{ inventory_hostname }}
       ansible.builtin.uri:
@@ -28,6 +42,6 @@
         validate_certs: false
         timeout: 120
         body_format: json
-        body: "{{ lookup('ansible.builtin.template', '../templates/as3_vpc2_edge.json.j2') | from_json }}"
+        body: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../templates/as3_vpc2_edge.json.j2') | from_json }}"
         status_code: [200]
       changed_when: true

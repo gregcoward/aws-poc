@@ -21,7 +21,7 @@
     - name: Render and apply Declarative Onboarding (DO) to Standby BIG-IP 2
       ansible.builtin.include_tasks: tasks/apply_do.yml
       vars:
-        do_payload: "{{ lookup('ansible.builtin.template', '../templates/do_vpc1_standby.json.j2') | from_json }}"
+        do_payload: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../templates/do_vpc1_standby.json.j2') | from_json }}"
 
     - name: Apply Cloud Failover Extension (CFE) declaration to Standby BIG-IP 2
       ansible.builtin.uri:
@@ -33,7 +33,7 @@
         validate_certs: false
         timeout: 90
         body_format: json
-        body: "{{ lookup('ansible.builtin.template', '../templates/cfe_vpc1.json.j2') | from_json }}"
+        body: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../templates/cfe_vpc1.json.j2') | from_json }}"
         status_code: [200]
       changed_when: true
 
@@ -46,13 +46,13 @@
       ansible.builtin.include_tasks: tasks/apply_do.yml
       vars:
         include_cluster: false
-        do_payload: "{{ lookup('ansible.builtin.template', '../templates/do_vpc1_active.json.j2') | from_json }}"
+        do_payload: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../templates/do_vpc1_active.json.j2') | from_json }}"
 
     - name: Apply Active/Standby DSC Cluster Declarative Onboarding (DeviceTrust + sync-failover DeviceGroup)
       ansible.builtin.include_tasks: tasks/apply_do.yml
       vars:
         include_cluster: true
-        do_payload: "{{ lookup('ansible.builtin.template', '../templates/do_vpc1_active.json.j2') | from_json }}"
+        do_payload: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../templates/do_vpc1_active.json.j2') | from_json }}"
 
     - name: Apply Cloud Failover Extension (CFE) declaration to Active BIG-IP 1
       ansible.builtin.uri:
@@ -64,7 +64,7 @@
         validate_certs: false
         timeout: 90
         body_format: json
-        body: "{{ lookup('ansible.builtin.template', '../templates/cfe_vpc1.json.j2') | from_json }}"
+        body: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../templates/cfe_vpc1.json.j2') | from_json }}"
         status_code: [200]
       changed_when: true
 
@@ -78,6 +78,6 @@
         validate_certs: false
         timeout: 120
         body_format: json
-        body: "{{ lookup('ansible.builtin.template', '../templates/as3_vpc1_internal.json.j2') | from_json }}"
+        body: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../templates/as3_vpc1_internal.json.j2') | from_json }}"
         status_code: [200]
       changed_when: true

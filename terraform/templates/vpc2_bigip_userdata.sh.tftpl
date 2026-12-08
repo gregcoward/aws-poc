@@ -149,3 +149,5 @@ for i in $(seq 1 10); do
 done
 bash "$INSTALLER" -- '--cloud aws'
 f5-bigip-runtime-init --config-file /config/cloud/runtime-init-conf.yaml
+tmsh modify sys sshd include "AllowTcpForwarding yes"
+tmsh save sys config

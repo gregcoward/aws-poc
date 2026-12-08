@@ -1,5 +1,5 @@
 ---
-# Default Ansible variables (overridden dynamically by Terraform-generated inventory/hosts.yml)
+# Default Ansible variables loaded automatically alongside inventory/hosts.yml
 bigip_admin_user: "admin"
 
 # Local ephemeral SSH port-forwards opened through vpc2_bigip1 when use_vpc2_jump_host is true
@@ -7,21 +7,17 @@ vpc1_tunnel_control_socket: "/tmp/ansible-f5-vpc1-tunnel.sock"
 vpc1_bigip1_local_tunnel_port: 18441
 vpc1_bigip2_local_tunnel_port: 18442
 
-# F5 Automation Toolchain default versions & GitHub release repositories
-do_version: "1.44.0"
-as3_version: "3.51.0"
-cfe_version: "2.1.0"
-
+# F5 Automation Toolchain repositories (versions come from hosts.yml or fallback defaults)
 f5_atc_repos:
   do:
     repo: "F5Networks/f5-declarative-onboarding"
-    tag: "v{{ do_version }}"
+    tag: "v{{ do_version | default('1.44.0') }}"
     info_endpoint: "/mgmt/shared/declarative-onboarding/info"
   as3:
     repo: "F5Networks/f5-appsvcs-extension"
-    tag: "v{{ as3_version }}"
+    tag: "v{{ as3_version | default('3.51.0') }}"
     info_endpoint: "/mgmt/shared/appsvcs/info"
   cfe:
     repo: "F5Networks/f5-cloud-failover-extension"
-    tag: "v{{ cfe_version }}"
+    tag: "v{{ cfe_version | default('2.1.0') }}"
     info_endpoint: "/mgmt/shared/cloud-failover/info"

@@ -2,13 +2,12 @@
 # Reusable task file: Open or close local SSH port-forwarding tunnel through vpc2_bigip1 to private VPC1 BIG-IPs
 # Expected variable: tunnel_action ('open' or 'close')
 
-- name: "Check if VPC1 SSH control socket is already active"
+- name: "Close any stale SSH control socket before opening fresh VPC1 tunnel"
   when:
     - use_vpc2_jump_host | bool
     - tunnel_action == 'open'
   ansible.builtin.command:
-    cmd: "ssh -S {{ vpc1_tunnel_control_socket }} -O check admin@{{ vpc2_jump_host }}"
-  register: tunnel_check
+    cmd: "ssh -S {{ vpc1_tunnel_control_socket }} -O exit admin@{{ vpc2_jump_host }}"
   failed_when: false
   changed_when: false
 
@@ -16,12 +15,11 @@
   when:
     - use_vpc2_jump_host | bool
     - tunnel_action == 'open'
-    - tunnel_check.rc | default(1) != 0
   ansible.builtin.command:
     cmd: >-
       ssh -f -N -M
       -S {{ vpc1_tunnel_control_socket }}
-      -i {{ ansible_ssh_private_key_file }}
+      -i {{ ansible_ssh_private_key_file | expanduser }}
       -o StrictHostKeyChecking=no
       -o UserKnownHostsFile=/dev/null
       -o ExitOnForwardFailure=yes

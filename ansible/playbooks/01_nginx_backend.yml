@@ -20,7 +20,7 @@
 
     - name: Deploy backend NGINX verification HTML page
       ansible.builtin.template:
-        src: ../templates/nginx_index.html.j2
+        src: "{{ playbook_dir }}/../templates/nginx_index.html.j2"
         dest: /var/www/html/index.html
         owner: www-data
         group: www-data
