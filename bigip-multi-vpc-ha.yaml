@@ -526,6 +526,7 @@ Resources:
                     class: Tenant
                     Web_App:
                       class: Application
+                      template: http
                       serviceMain: { class: Service_HTTP, virtualAddresses: [192.168.100.10], virtualPort: 80, snat: auto, pool: nginx_backend_pool }
                       nginx_backend_pool: { class: Pool, monitors: [http], members: [{ servicePort: 80, serverAddresses: [10.1.12.50] }] }
           EOF
@@ -628,6 +629,7 @@ Resources:
                     class: Tenant
                     Public_Gateway:
                       class: Application
+                      template: http
                       serviceMain: { class: Service_HTTP, virtualAddresses: [10.2.11.101], virtualPort: 80, snat: { use: internal_snat_pool }, pool: vpc1_active_standby_vip_pool }
                       internal_snat_pool: { class: SNAT_Pool, snatAddresses: [10.2.12.101] }
                       vpc1_active_standby_vip_pool: { class: Pool, monitors: [http], members: [{ servicePort: 80, serverAddresses: [192.168.100.10] }] }
@@ -709,6 +711,7 @@ Resources:
                     class: Tenant
                     Public_Gateway:
                       class: Application
+                      template: http
                       serviceMain: { class: Service_HTTP, virtualAddresses: [10.2.21.101], virtualPort: 80, snat: { use: internal_snat_pool }, pool: vpc1_active_standby_vip_pool }
                       internal_snat_pool: { class: SNAT_Pool, snatAddresses: [10.2.22.101] }
                       vpc1_active_standby_vip_pool: { class: Pool, monitors: [http], members: [{ servicePort: 80, serverAddresses: [192.168.100.10] }] }

@@ -14,7 +14,7 @@
     <h1>F5 BIG-IP Multi-VPC Architecture Verified (Ansible Managed)</h1>
     <p><strong>Traffic Path:</strong> Public Internet &rarr; VPC2 Public NLB &rarr; VPC2 Active/Active BIG-IPs &rarr; AWS Transit Gateway &rarr; VPC1 Active/Standby BIG-IP VIP (<code>{{ vpc1_failover_vip }}</code>) &rarr; Ubuntu NGINX</p>
     <ul>
-      <li><strong>Backend Host:</strong> <code>{{ ansible_fqdn | default(inventory_hostname) }}</code></li>
+      <li><strong>Backend Host:</strong> <code>{{ ansible_facts['fqdn'] | default(inventory_hostname) }}</code></li>
       <li><strong>Backend IP (VPC1 Internal Subnet):</strong> <code>{{ ansible_host }}</code></li>
       <li><strong>Availability Zone:</strong> <code>{{ availability_zone }}</code></li>
     </ul>
