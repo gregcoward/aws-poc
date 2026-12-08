@@ -7,6 +7,30 @@ End-to-end Infrastructure-as-Code (IaC) reference deployment for a multi-VPC, mu
 
 ---
 
+## Table of Contents
+
+* [Architecture Overview](#architecture-overview)
+  * [Key Architectural Highlights](#key-architectural-highlights)
+* [IP & Subnet Addressing Plan](#ip--subnet-addressing-plan)
+* [Repository Structure](#repository-structure)
+* [Prerequisites](#prerequisites)
+* [Deployment Option 1: AWS CloudFormation](#deployment-option-1-aws-cloudformation)
+  * [1. Launch the Stack](#1-launch-the-stack)
+  * [2. Retrieve Stack Outputs & Admin Password](#2-retrieve-stack-outputs--admin-password)
+  * [3. Tear Down the CloudFormation Stack](#3-tear-down-the-cloudformation-stack)
+* [Deployment Option 2: Terraform + Ansible](#deployment-option-2-terraform--ansible)
+  * [1. Configure & Apply Terraform](#1-configure--apply-terraform)
+  * [2. Run the Ansible Playbooks](#2-run-the-ansible-playbooks)
+  * [3. Tear Down Terraform Infrastructure](#3-tear-down-terraform-infrastructure)
+* [Testing & Verification Guide](#testing--verification-guide)
+  * [Test 1: End-to-End Public HTTP Traffic](#test-1-end-to-end-public-http-traffic)
+  * [Test 2: Public NLB & VPC2 Active/Active Load Balancing](#test-2-public-nlb--vpc2-activeactive-load-balancing)
+  * [Test 3: Internal VPC1 Active/Standby Cluster & CFE State](#test-3-internal-vpc1-activestandby-cluster--cfe-state)
+  * [Test 4: Cross-AZ CFE Failover & Failback](#test-4-cross-az-cfe-failover--failback)
+* [Security & Secret Scanning Note (GitGuardian)](#security--secret-scanning-note-gitguardian)
+
+---
+
 ## Architecture Overview
 
 ```mermaid
@@ -62,12 +86,49 @@ flowchart LR
 
 ---
 
+## Repository Structure
+
+```text
+.
+├── bigip-multi-vpc-ha.yaml       # Standalone AWS CloudFormation template (< 51,200 bytes)
+├── terraform/                    # Terraform AWS infrastructure modules & dynamic inventory generator
+│   ├── versions.tf
+│   ├── variables.tf
+│   ├── locals.tf
+│   ├── iam_secrets_s3.tf
+│   ├── vpc1_internal.tf
+│   ├── vpc2_edge.tf
+│   ├── transit_gateway.tf
+│   ├── security_groups.tf
+│   ├── compute_vpc1.tf
+│   ├── compute_vpc2_nlb.tf
+│   ├── ansible_inventory.tf
+│   ├── outputs.tf
+│   ├── terraform.tfvars.example
+│   └── templates/                # EC2 UserData & Ansible inventory templates
+└── ansible/                      # Day-1 / Day-2 Ansible playbooks & F5 DO/CFE/AS3 declarations
+    ├── ansible.cfg
+    ├── inventory/
+    │   ├── group_vars/all/main.yml
+    │   └── hosts.example.yml
+    ├── templates/                # Jinja2 templates for NGINX, DO, CFE, and AS3
+    └── playbooks/
+        ├── site.yml              # Master orchestration playbook
+        ├── 01_nginx_backend.yml
+        ├── 02_bigip_atc_install.yml
+        ├── 03_bigip_vpc1_ha.yml
+        ├── 04_bigip_vpc2_active_active.yml
+        └── 05_verify_and_failover.yml
+```
+
+---
+
 ## Prerequisites
 
 1. **AWS Marketplace Subscription**: Subscribe your AWS account to **F5 BIG-IP Virtual Edition - GOOD (PAYG, 200Mbps)** in the AWS Marketplace before deploying (default SSM alias `/aws/service/marketplace/prod-s6e6miuci4yts/17.5.1.2-0.0.5`, or supply any subscribed PAYG `ami-xxxxxxxx` override).
 2. **AWS EC2 Key Pair**: An existing EC2 Key Pair in the target AWS region (plus the corresponding `.pem` private key locally if running Ansible).
 3. **CLI Tools**:
-   * **AWS CLI v2** configured with credentials having permissions for VPC, EC2, ELBv2, Transit Gateway, IAM, S3, SSM, and Secrets Manager.
+   * **AWS CLI v2** configured with active credentials having permissions for VPC, EC2, ELBv2, Transit Gateway, IAM, S3, SSM, and Secrets Manager (`aws sts get-caller-identity`).
    * For Option 2: **Terraform** `>= 1.5.0` and **Ansible** (`ansible-core >= 2.15`).
 
 ---
@@ -89,7 +150,7 @@ aws cloudformation create-stack \
     ParameterKey=AvailabilityZone1,ParameterValue=us-east-1a \
     ParameterKey=AvailabilityZone2,ParameterValue=us-east-1b \
     ParameterKey=KeyPairName,ParameterValue=<YOUR_EC2_KEYPAIR_NAME> \
-    ParameterKey=RestrictedAdminCidr,ParameterValue=<YOUR_PUBLIC_IP>/32
+    ParameterKey=RestrictedAdminCidr,ParameterValue=$(curl -s https://checkip.amazonaws.com)/32
 
 aws cloudformation wait stack-create-complete \
   --region us-east-1 \
@@ -98,30 +159,34 @@ aws cloudformation wait stack-create-complete \
 
 > **Onboarding Time**: Allow ~8–12 minutes after EC2 launch for `f5-bigip-runtime-init` to finish installing DO/AS3/CFE, forming the VPC1 Active/Standby cluster, and bringing up the NLB health checks.
 
-### 2. Retrieve Credentials & Verify End-to-End Traffic
+### 2. Retrieve Stack Outputs & Admin Password
 
 ```bash
-# Retrieve the auto-generated BIG-IP 'admin' password from AWS Secrets Manager
-SECRET_ARN=$(aws cloudformation describe-stacks \
-  --region us-east-1 \
-  --stack-name f5-multi-vpc-poc \
-  --query "Stacks[0].Outputs[?OutputKey=='BigIpAdminSecretArn'].OutputValue" \
-  --output text)
-
-aws secretsmanager get-secret-value \
-  --region us-east-1 \
-  --secret-id "$SECRET_ARN" \
-  --query SecretString \
-  --output text
-
-# Test end-to-end HTTP flow: Internet -> NLB -> VPC2 Active/Active -> TGW -> VPC1 Active/Standby -> NGINX
-APP_URL=$(aws cloudformation describe-stacks \
+# Export key stack outputs into shell variables for testing
+export APP_URL=$(aws cloudformation describe-stacks \
   --region us-east-1 \
   --stack-name f5-multi-vpc-poc \
   --query "Stacks[0].Outputs[?OutputKey=='PublicApplicationUrl'].OutputValue" \
   --output text)
 
-curl -i "$APP_URL"
+export SECRET_ARN=$(aws cloudformation describe-stacks \
+  --region us-east-1 \
+  --stack-name f5-multi-vpc-poc \
+  --query "Stacks[0].Outputs[?OutputKey=='BigIpAdminSecretArn'].OutputValue" \
+  --output text)
+
+export VPC2_BIGIP1_EIP=$(aws cloudformation describe-stacks \
+  --region us-east-1 \
+  --stack-name f5-multi-vpc-poc \
+  --query "Stacks[0].Outputs[?OutputKey=='VPC2BigIp1MgmtAddress'].OutputValue" \
+  --output text)
+
+# Retrieve the auto-generated BIG-IP admin password from AWS Secrets Manager
+aws secretsmanager get-secret-value \
+  --region us-east-1 \
+  --secret-id "$SECRET_ARN" \
+  --query SecretString \
+  --output text
 ```
 
 ### 3. Tear Down the CloudFormation Stack
@@ -155,7 +220,7 @@ cd terraform
 cp terraform.tfvars.example terraform.tfvars
 ```
 
-Edit `terraform.tfvars`:
+Edit `terraform.tfvars` (ensure `restricted_admin_cidr` is set to your workstation's current public IP `/32` so SSH and HTTPS TMUI/iControl REST can reach the VPC2 BIG-IP management EIPs):
 
 ```hcl
 aws_region              = "us-east-1"
@@ -163,7 +228,7 @@ availability_zone_1     = "us-east-1a"
 availability_zone_2     = "us-east-1b"
 environment_prefix      = "f5-poc"
 key_pair_name           = "<YOUR_EC2_KEYPAIR_NAME>"
-ssh_private_key_path    = "~/.ssh/<YOUR_EC2_KEYPAIR>.pem"
+ssh_private_key_path    = "/absolute/path/to/<YOUR_EC2_KEYPAIR>.pem"
 restricted_admin_cidr   = "<YOUR_PUBLIC_IP>/32"
 deploy_vpc2_mgmt_eips   = true
 
@@ -191,22 +256,13 @@ ansible-playbook playbooks/site.yml
 ```
 
 What `playbooks/site.yml` executes idempotently:
-1. **`02_bigip_atc_install.yml`**: Retrieves the `admin` password from AWS Secrets Manager, initializes `admin` auth & `bash` shell on both `VPC2` and private `VPC1` BIG-IPs (opening an ephemeral local SSH tunnel through `vpc2_bigip1` into internal `VPC1`), and installs DO, AS3, and CFE RPMs via iControl LX REST.
+1. **`02_bigip_atc_install.yml`**: Retrieves the `admin` password from AWS Secrets Manager, initializes `admin` auth & `bash` shell, enables `AllowTcpForwarding yes` on `VPC2` BIG-IPs, opens an ephemeral local SSH tunnel through `vpc2_bigip1` into private `VPC1`, and installs DO, AS3, and CFE RPMs via iControl LX REST.
 2. **`01_nginx_backend.yml`**: Connects to `10.1.12.50` via SSH `ProxyCommand` through `vpc2_bigip1` and installs/configures NGINX.
 3. **`03_bigip_vpc1_ha.yml`**: Applies DO (`DeviceTrust`, `ConfigSync`, `FailoverUnicast`, `sync-failover` `DeviceGroup`), CFE (`192.168.100.0/24` route failover), and synced AS3 (`192.168.100.10:80` → `10.1.12.50:80`).
 4. **`04_bigip_vpc2_active_active.yml`**: Configures both `VPC2` Active/Active BIG-IPs with DO and AS3 (`10.2.11.101` & `10.2.21.101` → `192.168.100.10:80`).
 5. **`05_verify_and_failover.yml`**: Verifies HTTP `200` end-to-end through the Public NLB and checks CFE status.
 
-### 3. Run an Automated Live Cross-AZ CFE Failover Test
-
-Once deployed (via either Workflow 2A or 2B), you can trigger a live failover from `VPC1` BIG-IP 1 (`AZ1`) to Standby BIG-IP 2 (`AZ2`) and verify that CFE updates the AWS VPC Route Tables without dropping public NLB traffic:
-
-```bash
-cd ansible
-ansible-playbook playbooks/05_verify_and_failover.yml -e test_cfe_failover=true
-```
-
-### 4. Tear Down Terraform Infrastructure
+### 3. Tear Down Terraform Infrastructure
 
 `force_destroy = true` is enabled on the CFE state S3 bucket and `ignore_changes = [network_interface_id]` is set on CFE-managed routes so teardown succeeds cleanly even after failover events:
 
@@ -217,6 +273,150 @@ terraform destroy
 
 ---
 
+## Testing & Verification Guide
+
+Once deployed via **CloudFormation** or **Terraform + Ansible**, use the steps below to validate every tier of the architecture.
+
+### Test 1: End-to-End Public HTTP Traffic
+
+Verify that external client requests traverse the **Public NLB → VPC2 Active/Active BIG-IPs → AWS Transit Gateway → VPC1 Active/Standby BIG-IP VIP (`192.168.100.10`) → Ubuntu NGINX (`10.1.12.50`)**:
+
+```bash
+# If deployed via Terraform, grab the URL from Terraform output:
+APP_URL=$(cd terraform && terraform output -raw public_application_url)
+
+# Send an HTTP request and verify HTTP 200 + NGINX verification HTML:
+curl -i "$APP_URL"
+
+# Send multiple requests in a loop to confirm consistent HTTP 200 responses across NLB targets:
+for i in $(seq 1 10); do
+  curl -s -o /dev/null -w "Request $i: HTTP %{http_code} (%{time_total}s)\n" "$APP_URL"
+done
+```
+
+Expected response body excerpt:
+```text
+<h1>F5 BIG-IP Multi-VPC Architecture Verified</h1>
+```
+
+---
+
+### Test 2: Public NLB & VPC2 Active/Active Load Balancing
+
+1. **Verify AWS NLB Target Group Health** (both `10.2.11.101` in AZ1 and `10.2.21.101` in AZ2 should report `healthy`):
+   ```bash
+   TG_ARN=$(aws elbv2 describe-target-groups \
+     --region us-east-1 \
+     --query "TargetGroups[?contains(TargetGroupName, 'vpc2-bigip-tg')].TargetGroupArn | [0]" \
+     --output text)
+
+   aws elbv2 describe-target-health \
+     --region us-east-1 \
+     --target-group-arn "$TG_ARN" \
+     --output table
+   ```
+
+2. **Verify Traffic Distribution Across Both VPC2 Active/Active BIG-IPs**:
+   Check Virtual Server connection counters on both `VPC2` BIG-IPs (`10.2.11.101:80` and `10.2.21.101:80`) via SSH (or TMUI at `https://<VPC2_BIGIP_EIP>` under **Local Traffic → Virtual Servers → Statistics**, Partition `Edge_Tier`):
+   ```bash
+   # Check Virtual Server traffic counters on VPC2 BIG-IP 1 (AZ1) and BIG-IP 2 (AZ2)
+   ssh -i <YOUR_KEY.pem> admin@<VPC2_BIGIP1_EIP> \
+     "tmsh show ltm virtual /Edge_Tier/Public_Gateway/serviceMain | grep -E 'Availability|State|Total Connections|Bits'"
+
+   ssh -i <YOUR_KEY.pem> admin@<VPC2_BIGIP2_EIP> \
+     "tmsh show ltm virtual /Edge_Tier/Public_Gateway/serviceMain | grep -E 'Availability|State|Total Connections|Bits'"
+   ```
+   Both BIG-IPs should show `Availability: available` and incrementing `Total Connections`.
+
+---
+
+### Test 3: Internal VPC1 Active/Standby Cluster & CFE State
+
+Because `VPC1` is strictly internal-facing (no public IPs), connect to `VPC1` BIG-IP 1 (`10.1.10.11`) and BIG-IP 2 (`10.1.20.11`) by jumping through `VPC2` BIG-IP 1 (`<VPC2_BIGIP1_EIP>`):
+
+1. **Verify Device Service Clustering (DSC) Sync & Active/Standby Status**:
+   ```bash
+   # Check Active status and ConfigSync state on VPC1 BIG-IP 1 (AZ1 - Active)
+   ssh -i <YOUR_KEY.pem> \
+     -o ProxyCommand="ssh -i <YOUR_KEY.pem> -W %h:%p admin@<VPC2_BIGIP1_EIP>" \
+     admin@10.1.10.11 \
+     "tmsh show cm failover-status && tmsh show cm sync-status"
+
+   # Check Standby status on VPC1 BIG-IP 2 (AZ2 - Standby)
+   ssh -i <YOUR_KEY.pem> \
+     -o ProxyCommand="ssh -i <YOUR_KEY.pem> -W %h:%p admin@<VPC2_BIGIP1_EIP>" \
+     admin@10.1.20.11 \
+     "tmsh show cm failover-status"
+   ```
+   Expected states:
+   * `bigip1.vpc1.internal` (`10.1.10.11`): **`ACTIVE`**, `Sync Status: In Sync (green)`
+   * `bigip2.vpc1.internal` (`10.1.20.11`): **`STANDBY`**, `Sync Status: In Sync (green)`
+
+2. **Verify Current AWS Route Table Target for `192.168.100.0/24`**:
+   ```bash
+   aws ec2 describe-route-tables \
+     --region us-east-1 \
+     --filters "Name=tag:Name,Values=*vpc1-ext*" \
+     --query "RouteTables[].Routes[?DestinationCidrBlock=='192.168.100.0/24'].[DestinationCidrBlock,NetworkInterfaceId,State]" \
+     --output table
+   ```
+   When `bigip1.vpc1.internal` (AZ1) is Active, `NetworkInterfaceId` points to AZ1's BIG-IP External ENI (`10.1.11.11`).
+
+---
+
+### Test 4: Cross-AZ CFE Failover & Failback
+
+#### Method A — Automated Failover Test via Ansible
+If you deployed with Terraform + Ansible, run Playbook `05` with `-e test_cfe_failover=true`. It triggers HA failover on `vpc1_bigip1`, waits for CFE to update the AWS Route Tables, verifies HTTP `200` continuity through the Public NLB, and prints the updated AWS Route Table ENI:
+
+```bash
+cd ansible
+ansible-playbook playbooks/05_verify_and_failover.yml -e test_cfe_failover=true
+```
+
+#### Method B — Manual Failover & Continuous Traffic Test (CloudFormation or Terraform)
+
+1. **Terminal 1 — Start a continuous HTTP polling loop against the Public NLB**:
+   ```bash
+   while true; do
+     printf "%s - " "$(date '+%H:%M:%S')"
+     curl -s --max-time 3 -o /dev/null -w "HTTP %{http_code}\n" "$APP_URL" || echo "retrying"
+     sleep 2
+   done
+   ```
+
+2. **Terminal 2 — Force Active BIG-IP 1 (`AZ1`) to Standby**:
+   ```bash
+   ssh -i <YOUR_KEY.pem> \
+     -o ProxyCommand="ssh -i <YOUR_KEY.pem> -W %h:%p admin@<VPC2_BIGIP1_EIP>" \
+     admin@10.1.10.11 \
+     "tmsh run sys failover standby"
+   ```
+
+3. **Observe CFE Route Failover to Standby BIG-IP 2 (`AZ2`)**:
+   Within ~5–15 seconds:
+   * `bigip2.vpc1.internal` (`10.1.20.11` in AZ2) transitions to **`ACTIVE`**.
+   * CFE logs the failover in `/var/log/restnoded/restnoded.log` and calls `ec2:ReplaceRoute` on `VPC1`'s external and internal route tables.
+   * Re-run the AWS Route Table check to confirm `192.168.100.0/24` now targets **AZ2's BIG-IP ENI**:
+     ```bash
+     aws ec2 describe-route-tables \
+       --region us-east-1 \
+       --filters "Name=tag:Name,Values=*vpc1-ext*" \
+       --query "RouteTables[].Routes[?DestinationCidrBlock=='192.168.100.0/24'].[DestinationCidrBlock,NetworkInterfaceId,State]" \
+       --output table
+     ```
+   * Terminal 1 continues returning **`HTTP 200`** through the Public NLB, now served via `AZ2`'s BIG-IP (`10.1.21.11` / `192.168.100.10`) to the backend Ubuntu NGINX instance (`10.1.12.50`).
+
+4. **(Optional) Fail Back to BIG-IP 1 (`AZ1`)**:
+   ```bash
+   ssh -i <YOUR_KEY.pem> \
+     -o ProxyCommand="ssh -i <YOUR_KEY.pem> -W %h:%p admin@<VPC2_BIGIP1_EIP>" \
+     admin@10.1.20.11 \
+     "tmsh run sys failover standby"
+   ```
+
+---
+
 ## Security & Secret Scanning Note (GitGuardian)
 
 * **Zero Hardcoded Secrets**: No real passwords, keys, or tokens exist anywhere in this repository. At deployment time, CloudFormation (`AWS::SecretsManager::Secret` `GenerateSecretString`) or Terraform (`random_password` + `aws_secretsmanager_secret`) dynamically generates a unique 20-character password inside **AWS Secrets Manager**.
@@ -224,4 +424,4 @@ terraform destroy
 * **Mitigations Included**:
   * Inline `# ggignore` annotations and [`.gitguardian.yaml`](./.gitguardian.yaml) suppress false positives on the `{{{ADMIN_PASS}}}` placeholder.
   * [`.gitignore`](./.gitignore) excludes `*.tfstate*`, `*.tfvars`, `*.pem`, and the generated `ansible/inventory/hosts.yml` so real state files and keys are never committed.
-  * If GitGuardian already opened an alert on the earlier commit, mark that incident in the GitGuardian dashboard as **Ignored → False Positive ("This is not a secret")**.
+  * If GitGuardian already opened an alert on an earlier commit, mark that incident in the GitGuardian dashboard as **Ignored → False Positive ("This is not a secret")**.
