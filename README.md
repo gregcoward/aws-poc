@@ -327,31 +327,64 @@ Expected response body excerpt:
 
 ### Test 2: End-to-End Internal Traffic from the VPC1 Test Ubuntu Client
 
-SSH directly to the **Test Ubuntu Client VM** (`10.1.30.50` in `VPC1`) via its Elastic IP and verify private end-to-end connectivity across **VPC1 Test Client → AWS Transit Gateway → VPC2 Internal NLB → VPC2 Active/Active BIG-IPs → AWS Transit Gateway → VPC1 Active/Standby BIG-IP VIP (`192.168.100.10`) → Ubuntu NGINX (`10.1.12.50`)**:
+SSH directly to the **Test Ubuntu Client VM** (`10.1.30.50` in `VPC1`'s client subnet `10.1.30.0/24`) via its Elastic IP and validate private end-to-end connectivity across **VPC1 Test Client → AWS Transit Gateway → VPC2 Internal NLB → VPC2 Active/Active BIG-IPs → AWS Transit Gateway → VPC1 Active/Standby BIG-IP VIP (`192.168.100.10`) → Ubuntu NGINX (`10.1.12.50`)**:
 
-```bash
-# If deployed via Terraform, fetch the Test Client EIP and Internal NLB URL:
-TEST_CLIENT_EIP=$(cd terraform && terraform output -raw test_client_public_ip)
-INTERNAL_APP_URL=$(cd terraform && terraform output -raw internal_application_url)
+1. **SSH Directly to the Internal Test Client via Its Elastic IP**:
+   ```bash
+   # Option A (Terraform): Retrieve the Test Client EIP and SSH in directly
+   TEST_CLIENT_EIP=$(cd terraform && terraform output -raw test_client_public_ip)
+   ssh -i <YOUR_KEY.pem> ubuntu@"$TEST_CLIENT_EIP"
 
-# SSH directly to the VPC1 Test Ubuntu Client via its Elastic IP:
-ssh -i <YOUR_KEY.pem> ubuntu@"$TEST_CLIENT_EIP"
-```
+   # Option B (CloudFormation): Retrieve the Test Client EIP from stack outputs and SSH in
+   TEST_CLIENT_EIP=$(aws cloudformation describe-stacks \
+     --region us-east-1 \
+     --stack-name f5-multi-vpc-poc \
+     --query "Stacks[0].Outputs[?OutputKey=='TestClientPublicIp'].OutputValue" \
+     --output text)
+   ssh -i <YOUR_KEY.pem> ubuntu@"$TEST_CLIENT_EIP"
+   ```
 
-Once logged into the `ubuntu` session on the Test Client (`$INTERNAL_APP_URL` and `/home/ubuntu/test-e2e.sh` are pre-configured automatically):
+2. **Verify Private DNS Resolution for the VPC2 Internal NLB (on the Test Client)**:
+   Once logged into `ubuntu@<TEST_CLIENT_EIP>`, `/etc/profile.d/f5_test_client.sh` automatically exports `$INTERNAL_NLB_DNS` and `$INTERNAL_APP_URL`:
+   ```bash
+   # Confirm the client private IP in VPC1 (10.1.30.50) and environment variables
+   hostname -I
+   echo "Internal NLB URL: $INTERNAL_APP_URL"
 
-```bash
-# Run the pre-installed end-to-end verification & 10-request load-balancing script:
-./test-e2e.sh
+   # Resolve the VPC2 Internal NLB DNS name to its private VPC2 IPs (10.2.11.x and 10.2.21.x)
+   dig +short "$INTERNAL_NLB_DNS"
+   ```
+   Expected result: `dig +short "$INTERNAL_NLB_DNS"` returns **two private IPs** (`10.2.11.x` in AZ1 and `10.2.21.x` in AZ2). Because `10.2.0.0/16` routes via the AWS Transit Gateway in `vpc1-client-rtb`, traffic never leaves the AWS private network.
 
-# Or test manually with dig and curl against the internal-facing VPC2 NLB DNS name:
-dig +short "$INTERNAL_NLB_DNS"
-curl -i "$INTERNAL_APP_URL"
-```
+3. **Run the End-to-End HTTP & Multi-AZ Load-Balancing Test (on the Test Client)**:
+   ```bash
+   # Run the pre-installed end-to-end verification script
+   ./test-e2e.sh
 
-Expected observations on the Test Client:
-* `dig +short "$INTERNAL_NLB_DNS"` resolves to **private** `10.2.11.x` and `10.2.21.x` NLB node IPs inside `VPC2` (never traversing the public internet).
-* `curl -i "$INTERNAL_APP_URL"` returns `HTTP/1.1 200 OK` and `<h1>F5 BIG-IP Multi-VPC Architecture Verified</h1>` from `10.1.12.50`.
+   # Or run manual single and multi-request checks showing each NLB node IP hit
+   curl -i "$INTERNAL_APP_URL"
+
+   for i in $(seq 1 10); do
+     curl -fsS --max-time 5 -o /dev/null \
+       -w "Request $i: HTTP %{http_code} via Internal NLB IP %{remote_ip} (%{time_total}s)\n" \
+       "$INTERNAL_APP_URL"
+   done
+   ```
+   Expected output:
+   * `HTTP/1.1 200 OK` with `<h1>F5 BIG-IP Multi-VPC Architecture Verified</h1>` served by backend NGINX (`10.1.12.50`).
+   * Requests distribute across both `10.2.11.x` (AZ1) and `10.2.21.x` (AZ2) Internal NLB IPs and both `VPC2` Active/Active BIG-IPs (`10.2.11.101` and `10.2.21.101`).
+
+4. **Verify Direct Backend Isolation from the Internal Client (Optional Security Check)**:
+   Confirm that the Test Client (`10.1.30.50`) **cannot** bypass the BIG-IP tiers to hit backend NGINX (`10.1.12.50:80`) directly (enforced by `ubuntu-nginx-sg`, which only allows HTTP `:80` from `vpc1-internal-sg`):
+   ```bash
+   # Expected to time out (exit code 28), proving HTTP traffic must traverse the BIG-IP tiers
+   curl -i --connect-timeout 3 http://10.1.12.50 || echo "Direct HTTP blocked by Security Group as expected"
+   ```
+
+5. **(Alternative) Run the Internal Client Test Non-Interactively from Your Workstation**:
+   ```bash
+   ssh -i <YOUR_KEY.pem> ubuntu@"$TEST_CLIENT_EIP" "./test-e2e.sh"
+   ```
 
 ---
 
@@ -422,23 +455,30 @@ Because `VPC1`'s BIG-IPs are strictly internal-facing (no public IPs), connect t
 ### Test 5: Cross-AZ CFE Failover & Failback
 
 #### Method A — Automated Failover Test via Ansible
-If you deployed with Terraform + Ansible, run Playbook `05` with `-e test_cfe_failover=true`. It triggers HA failover on `vpc1_bigip1`, waits for CFE to update the AWS Route Tables, verifies HTTP `200` continuity through the Public NLB, and prints the updated AWS Route Table ENI:
+If you deployed with Terraform + Ansible, run Playbook `05` with `-e test_cfe_failover=true`. It triggers HA failover on `vpc1_bigip1`, waits for CFE to update the AWS Route Tables, verifies HTTP `200` continuity through **both** the Public NLB and from the `VPC1` Test Ubuntu Client through the `VPC2` Internal NLB, and prints the updated AWS Route Table ENI:
 
 ```bash
 cd ansible
 ansible-playbook playbooks/05_verify_and_failover.yml -e test_cfe_failover=true
 ```
 
-#### Method B — Manual Failover & Continuous Traffic Test (CloudFormation or Terraform)
+#### Method B — Manual Failover & Continuous Traffic Test from the Internal Client (or Workstation)
 
-1. **Terminal 1 — Start a continuous HTTP polling loop against the Public NLB**:
+1. **Terminal 1 (on the `VPC1` Test Ubuntu Client) — Start a continuous HTTP polling loop against the VPC2 Internal NLB**:
+   ```bash
+   ssh -i <YOUR_KEY.pem> ubuntu@"$TEST_CLIENT_EIP"
+   ```
+   Inside the Test Client SSH session:
    ```bash
    while true; do
      printf "%s - " "$(date '+%H:%M:%S')"
-     curl -s --max-time 3 -o /dev/null -w "HTTP %{http_code}\n" "$APP_URL" || echo "retrying"
+     curl -s --max-time 3 -o /dev/null \
+       -w "HTTP %{http_code} (Internal NLB %{remote_ip}, %{time_total}s)\n" \
+       "$INTERNAL_APP_URL" || echo "retrying"
      sleep 2
    done
    ```
+   *(Tip: You can run the same loop from your workstation against `"$APP_URL"` to watch public and internal traffic simultaneously.)*
 
 2. **Terminal 2 — Force Active BIG-IP 1 (`AZ1`) to Standby**:
    ```bash
@@ -460,7 +500,7 @@ ansible-playbook playbooks/05_verify_and_failover.yml -e test_cfe_failover=true
        --query "RouteTables[].Routes[?DestinationCidrBlock=='192.168.100.0/24'].[DestinationCidrBlock,NetworkInterfaceId,State]" \
        --output table
      ```
-   * Terminal 1 continues returning **`HTTP 200`** through the Public NLB, now served via `AZ2`'s BIG-IP (`10.1.21.11` / `192.168.100.10`) to the backend Ubuntu NGINX instance (`10.1.12.50`).
+   * Terminal 1 on the `VPC1` Test Client continues returning **`HTTP 200`** through the `VPC2` Internal NLB, now routed via `AZ2`'s BIG-IP (`10.1.21.11` / `192.168.100.10`) to the backend Ubuntu NGINX instance (`10.1.12.50`).
 
 4. **(Optional) Fail Back to BIG-IP 1 (`AZ1`)**:
    ```bash
