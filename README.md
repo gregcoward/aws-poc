@@ -24,9 +24,10 @@ End-to-end Infrastructure-as-Code (IaC) reference deployment for a multi-VPC, mu
   * [3. Tear Down Terraform Infrastructure](#3-tear-down-terraform-infrastructure)
 * [Testing & Verification Guide](#testing--verification-guide)
   * [Test 1: End-to-End Public HTTP Traffic](#test-1-end-to-end-public-http-traffic)
-  * [Test 2: Public NLB & VPC2 Active/Active Load Balancing](#test-2-public-nlb--vpc2-activeactive-load-balancing)
-  * [Test 3: Internal VPC1 Active/Standby Cluster & CFE State](#test-3-internal-vpc1-activestandby-cluster--cfe-state)
-  * [Test 4: Cross-AZ CFE Failover & Failback](#test-4-cross-az-cfe-failover--failback)
+  * [Test 2: End-to-End Internal Traffic from the VPC1 Test Ubuntu Client](#test-2-end-to-end-internal-traffic-from-the-vpc1-test-ubuntu-client)
+  * [Test 3: Public & Internal NLBs + VPC2 Active/Active Load Balancing](#test-3-public--internal-nlbs--vpc2-activeactive-load-balancing)
+  * [Test 4: Internal VPC1 Active/Standby Cluster & CFE State](#test-4-internal-vpc1-activestandby-cluster--cfe-state)
+  * [Test 5: Cross-AZ CFE Failover & Failback](#test-5-cross-az-cfe-failover--failback)
 * [Security & Secret Scanning Note (GitGuardian)](#security--secret-scanning-note-gitguardian)
 
 ---
@@ -35,17 +36,23 @@ End-to-end Infrastructure-as-Code (IaC) reference deployment for a multi-VPC, mu
 
 ```mermaid
 flowchart LR
-  Internet(["Public Internet"]) --> NLB["Public Network Load Balancer<br/>(Cross-Zone TCP :80)"]
+  Internet(["Public Internet"]) --> PubNLB["Public Network Load Balancer<br/>(Internet-Facing TCP :80)"]
+  AdminSSH(["Admin SSH (:22)"]) -.-> Client["Test Ubuntu Client (AZ1)<br/>10.1.30.50 + Elastic IP"]
 
   subgraph VPC2["VPC 2: Edge / Public VPC (10.2.0.0/16)"]
-    NLB --> V2B1["BIG-IP 1 (AZ1 - Active)<br/>Ext VIP: 10.2.11.101<br/>Int SNAT: 10.2.12.101"]
-    NLB --> V2B2["BIG-IP 2 (AZ2 - Active)<br/>Ext VIP: 10.2.21.101<br/>Int SNAT: 10.2.22.101"]
+    PubNLB --> V2B1["BIG-IP 1 (AZ1 - Active)<br/>Ext VIP: 10.2.11.101<br/>Int SNAT: 10.2.12.101"]
+    PubNLB --> V2B2["BIG-IP 2 (AZ2 - Active)<br/>Ext VIP: 10.2.21.101<br/>Int SNAT: 10.2.22.101"]
+    IntNLB["Internal Network Load Balancer<br/>(Internal Scheme TCP :80)"] --> V2B1
+    IntNLB --> V2B2
   end
 
   V2B1 --> TGW["AWS Transit Gateway<br/>(Appliance Mode Enabled)"]
   V2B2 --> TGW
+  Client -->|"10.2.0.0/16 via TGW"| TGW
+  TGW --> IntNLB
 
-  subgraph VPC1["VPC 1: Internal-Facing VPC (10.1.0.0/16 — Zero Public IPs)"]
+  subgraph VPC1["VPC 1: Application VPC (10.1.0.0/16)"]
+    Client
     TGW -->|"192.168.100.0/24<br/>(CFE Route Failover)"| V1B1["BIG-IP 1 (AZ1 - Active)<br/>VIP: 192.168.100.10:80"]
     TGW -.->|"Failover Target"| V1B2["BIG-IP 2 (AZ2 - Standby)<br/>Synced VIP: 192.168.100.10:80"]
     V1B1 <-->|"DSC ConfigSync (4353)<br/>& Unicast HA (1026)"| V1B2
@@ -56,15 +63,19 @@ flowchart LR
 
 ### Key Architectural Highlights
 
-* **VPC 2 — Public Edge Tier (`10.2.0.0/16`)**:
+* **VPC 2 — Public & Internal Edge Tier (`10.2.0.0/16`)**:
   * 3 subnet tiers (`mgmt`, `external`, `internal`) deployed across **2 Availability Zones**.
-  * Internet-facing **Network Load Balancer (NLB)** with cross-zone load balancing distributing traffic across a pair of **PAYG BIG-IP VEs** operating in **Active/Active** mode.
-  * Each BIG-IP has 3 ENIs (`mgmt`, `external`, `internal`) with ordered primary Self-IPs and secondary private IPs (`10.2.11.101`/`10.2.21.101` external VIPs targeted by the NLB; `10.2.12.101`/`10.2.22.101` internal SNAT Pool IPs).
+  * **Dual NLB Endpoints**:
+    * An **internet-facing Network Load Balancer** (`public-nlb`) for external traffic.
+    * An **internal-facing Network Load Balancer** (`int-nlb`, `Scheme: internal`) reachable privately over AWS Transit Gateway from the `VPC1` Test Ubuntu Client.
+  * Both NLBs enable cross-zone load balancing and distribute traffic across the same pair of **PAYG BIG-IP VEs** operating in **Active/Active** mode.
+  * Each BIG-IP has 3 ENIs (`mgmt`, `external`, `internal`) with ordered primary Self-IPs and secondary private IPs (`10.2.11.101`/`10.2.21.101` external VIPs targeted by both NLBs; `10.2.12.101`/`10.2.22.101` internal SNAT Pool IPs).
 * **AWS Transit Gateway Interconnection**:
   * Connects `VPC2` (`internal` subnets) and `VPC1` (`external` subnets) with `ApplianceModeSupport` enabled to preserve symmetric stateful routing across Availability Zones.
-  * Provides private outbound internet egress (`0.0.0.0/0` → `TGW` → `VPC2 NAT Gateway`) so `VPC1` instances can install packages and reach AWS APIs while remaining **100% internal-facing** with zero public IPs and no Internet Gateway.
-* **VPC 1 — Internal Tier (`10.1.0.0/16`) + Cross-AZ CFE Failover**:
-  * 3 subnet tiers (`mgmt`, `external`, `internal`) across **2 Availability Zones**, plus a Gateway VPC Endpoint for Amazon S3.
+  * Routes private traffic from the `VPC1` Test Ubuntu Client (`10.1.30.50`) to `VPC2`'s internal-facing NLB (`10.2.0.0/16`) and back, while also providing private outbound internet egress (`0.0.0.0/0` → `TGW` → `VPC2 NAT Gateway`) for `VPC1`'s private `mgmt`, `external`, and `internal` subnets.
+* **VPC 1 — Internal BIG-IP HA Tier (`10.1.0.0/16`) + Test Ubuntu Client**:
+  * 3 private subnet tiers (`mgmt`, `external`, `internal`) across **2 Availability Zones** with zero public IPs on BIG-IPs or NGINX, plus a Gateway VPC Endpoint for Amazon S3.
+  * **Isolated Test Client Subnet (`10.1.30.0/24`)**: Hosts a **Test Ubuntu 24.04 Client VM** (`10.1.30.50`) with an **Elastic IP** associated for direct SSH access (`RestrictedAdminCidr` TCP `:22`). Its dedicated route table sends `10.2.0.0/16` privately across the Transit Gateway to the `VPC2` internal-facing NLB while keeping `VPC1`'s BIG-IP and NGINX subnets 100% private.
   * Pair of **PAYG BIG-IP VEs** with 3 ENIs and secondary private IPs on `external` and `internal`, clustered in **Active/Standby** mode (`sync-failover` Device Group).
   * **Cross-AZ Internal VIP with F5 Cloud Failover Extension (CFE)**: Because AWS binds subnet CIDRs to a single Availability Zone (preventing subnet-scoped secondary private IPs from floating across AZs), the Active/Standby cluster hosts an internal-facing floating VIP `192.168.100.10` (`192.168.100.0/24`) in `traffic-group-1`. **CFE** monitors cluster state (backed by an encrypted S3 bucket and least-privilege IAM role) and dynamically updates `VPC1`'s AWS Route Tables (`ec2:ReplaceRoute`) to move `192.168.100.0/24` from AZ1's BIG-IP ENI to AZ2's BIG-IP ENI upon failover.
   * **Backend Application**: Ubuntu 24.04 LTS VM (`10.1.12.50`) in `VPC1`'s internal subnet running NGINX, restricted via Security Group to traffic from the `VPC1` BIG-IP internal interfaces.
@@ -75,13 +86,14 @@ flowchart LR
 
 | Location | Tier / Component | AZ 1 | AZ 2 | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **VPC 1 (`10.1.0.0/16`)** | MGMT Subnets | `10.1.10.0/24` | `10.1.20.0/24` | BIG-IP MGMT: `.11` |
+| **VPC 1 (`10.1.0.0/16`)** | MGMT Subnets | `10.1.10.0/24` | `10.1.20.0/24` | BIG-IP MGMT: `.11` (private) |
 | **VPC 1 (`10.1.0.0/16`)** | External Subnets | `10.1.11.0/24` | `10.1.21.0/24` | Primary Self-IP: `.11`, Secondary IP: `.101` |
 | **VPC 1 (`10.1.0.0/16`)** | Internal Subnets | `10.1.12.0/24` | `10.1.22.0/24` | Primary Self-IP: `.11`, Secondary IP: `.101` |
+| **VPC 1 (`10.1.0.0/16`)** | Test Client Subnet | `10.1.30.0/24` | — | Test Ubuntu Client: `10.1.30.50` (+ Elastic IP for SSH) |
 | **VPC 1 Overlay VIP** | Active/Standby VIP | `192.168.100.10/32` (`192.168.100.0/24`) | *(Moved by CFE)* | Routed to Active BIG-IP ENI by F5 CFE |
-| **VPC 1 Backend** | Ubuntu NGINX VM | `10.1.12.50` | — | HTTP `:80` pool member |
+| **VPC 1 Backend** | Ubuntu NGINX VM | `10.1.12.50` | — | HTTP `:80` pool member (private) |
 | **VPC 2 (`10.2.0.0/16`)** | MGMT Subnets | `10.2.10.0/24` | `10.2.20.0/24` | BIG-IP MGMT: `.11` (+ optional EIP) |
-| **VPC 2 (`10.2.0.0/16`)** | External Subnets | `10.2.11.0/24` | `10.2.21.0/24` | Primary: `.11`, NLB Target VIP: `.101` |
+| **VPC 2 (`10.2.0.0/16`)** | External Subnets | `10.2.11.0/24` | `10.2.21.0/24` | Primary: `.11`, Public & Internal NLB Target VIP: `.101` |
 | **VPC 2 (`10.2.0.0/16`)** | Internal Subnets | `10.2.12.0/24` | `10.2.22.0/24` | Primary: `.11`, SNAT Pool IP: `.101` |
 
 ---
@@ -181,6 +193,18 @@ export VPC2_BIGIP1_EIP=$(aws cloudformation describe-stacks \
   --query "Stacks[0].Outputs[?OutputKey=='VPC2BigIp1MgmtAddress'].OutputValue" \
   --output text)
 
+export TEST_CLIENT_EIP=$(aws cloudformation describe-stacks \
+  --region us-east-1 \
+  --stack-name f5-multi-vpc-poc \
+  --query "Stacks[0].Outputs[?OutputKey=='TestClientPublicIp'].OutputValue" \
+  --output text)
+
+export INTERNAL_APP_URL=$(aws cloudformation describe-stacks \
+  --region us-east-1 \
+  --stack-name f5-multi-vpc-poc \
+  --query "Stacks[0].Outputs[?OutputKey=='InternalApplicationUrl'].OutputValue" \
+  --output text)
+
 # Retrieve the auto-generated BIG-IP admin password from AWS Secrets Manager
 aws secretsmanager get-secret-value \
   --region us-east-1 \
@@ -257,10 +281,10 @@ ansible-playbook playbooks/site.yml
 
 What `playbooks/site.yml` executes idempotently:
 1. **`02_bigip_atc_install.yml`**: Retrieves the `admin` password from AWS Secrets Manager, initializes `admin` auth & `bash` shell, enables `AllowTcpForwarding yes` on `VPC2` BIG-IPs, opens an ephemeral local SSH tunnel through `vpc2_bigip1` into private `VPC1`, and installs DO, AS3, and CFE RPMs via iControl LX REST.
-2. **`01_nginx_backend.yml`**: Connects to `10.1.12.50` via SSH `ProxyCommand` through `vpc2_bigip1` and installs/configures NGINX.
-3. **`03_bigip_vpc1_ha.yml`**: Applies DO (`DeviceTrust`, `ConfigSync`, `FailoverUnicast`, `sync-failover` `DeviceGroup`), CFE (`192.168.100.0/24` route failover), and synced AS3 (`192.168.100.10:80` → `10.1.12.50:80`).
+2. **`01_nginx_backend.yml`**: Connects to `10.1.12.50` via SSH `ProxyCommand` through `vpc2_bigip1` to configure NGINX, and connects directly to the `VPC1` Test Ubuntu Client EIP (`10.1.30.50`) to install diagnostic tools and `/home/ubuntu/test-e2e.sh`.
+3. **`03_bigip_vpc1_ha.yml`**: Applies DO (`ConfigSync`, `FailoverUnicast`, `sync-failover` `DeviceGroup`, DSC trust pairing), CFE (`192.168.100.0/24` route failover), and synced AS3 (`192.168.100.10:80` → `10.1.12.50:80`).
 4. **`04_bigip_vpc2_active_active.yml`**: Configures both `VPC2` Active/Active BIG-IPs with DO and AS3 (`10.2.11.101` & `10.2.21.101` → `192.168.100.10:80`).
-5. **`05_verify_and_failover.yml`**: Verifies HTTP `200` end-to-end through the Public NLB and checks CFE status.
+5. **`05_verify_and_failover.yml`**: Verifies HTTP `200` end-to-end through **both** the Public NLB and from the `VPC1` Test Ubuntu Client through the `VPC2` Internal NLB, and checks CFE status.
 
 ### 3. Tear Down Terraform Infrastructure
 
@@ -301,19 +325,50 @@ Expected response body excerpt:
 
 ---
 
-### Test 2: Public NLB & VPC2 Active/Active Load Balancing
+### Test 2: End-to-End Internal Traffic from the VPC1 Test Ubuntu Client
 
-1. **Verify AWS NLB Target Group Health** (both `10.2.11.101` in AZ1 and `10.2.21.101` in AZ2 should report `healthy`):
+SSH directly to the **Test Ubuntu Client VM** (`10.1.30.50` in `VPC1`) via its Elastic IP and verify private end-to-end connectivity across **VPC1 Test Client → AWS Transit Gateway → VPC2 Internal NLB → VPC2 Active/Active BIG-IPs → AWS Transit Gateway → VPC1 Active/Standby BIG-IP VIP (`192.168.100.10`) → Ubuntu NGINX (`10.1.12.50`)**:
+
+```bash
+# If deployed via Terraform, fetch the Test Client EIP and Internal NLB URL:
+TEST_CLIENT_EIP=$(cd terraform && terraform output -raw test_client_public_ip)
+INTERNAL_APP_URL=$(cd terraform && terraform output -raw internal_application_url)
+
+# SSH directly to the VPC1 Test Ubuntu Client via its Elastic IP:
+ssh -i <YOUR_KEY.pem> ubuntu@"$TEST_CLIENT_EIP"
+```
+
+Once logged into the `ubuntu` session on the Test Client (`$INTERNAL_APP_URL` and `/home/ubuntu/test-e2e.sh` are pre-configured automatically):
+
+```bash
+# Run the pre-installed end-to-end verification & 10-request load-balancing script:
+./test-e2e.sh
+
+# Or test manually with dig and curl against the internal-facing VPC2 NLB DNS name:
+dig +short "$INTERNAL_NLB_DNS"
+curl -i "$INTERNAL_APP_URL"
+```
+
+Expected observations on the Test Client:
+* `dig +short "$INTERNAL_NLB_DNS"` resolves to **private** `10.2.11.x` and `10.2.21.x` NLB node IPs inside `VPC2` (never traversing the public internet).
+* `curl -i "$INTERNAL_APP_URL"` returns `HTTP/1.1 200 OK` and `<h1>F5 BIG-IP Multi-VPC Architecture Verified</h1>` from `10.1.12.50`.
+
+---
+
+### Test 3: Public & Internal NLBs + VPC2 Active/Active Load Balancing
+
+1. **Verify AWS NLB Target Group Health** (both `vpc2-bigip-tg` for the Public NLB and `vpc2-int-tg` for the Internal NLB should report `10.2.11.101` and `10.2.21.101` as `healthy`):
    ```bash
-   TG_ARN=$(aws elbv2 describe-target-groups \
+   for TG_ARN in $(aws elbv2 describe-target-groups \
      --region us-east-1 \
-     --query "TargetGroups[?contains(TargetGroupName, 'vpc2-bigip-tg')].TargetGroupArn | [0]" \
-     --output text)
-
-   aws elbv2 describe-target-health \
-     --region us-east-1 \
-     --target-group-arn "$TG_ARN" \
-     --output table
+     --query "TargetGroups[?contains(TargetGroupName, 'vpc2-')].TargetGroupArn" \
+     --output text); do
+     echo "=== Target Group: $TG_ARN ==="
+     aws elbv2 describe-target-health \
+       --region us-east-1 \
+       --target-group-arn "$TG_ARN" \
+       --output table
+   done
    ```
 
 2. **Verify Traffic Distribution Across Both VPC2 Active/Active BIG-IPs**:
@@ -330,9 +385,9 @@ Expected response body excerpt:
 
 ---
 
-### Test 3: Internal VPC1 Active/Standby Cluster & CFE State
+### Test 4: Internal VPC1 Active/Standby Cluster & CFE State
 
-Because `VPC1` is strictly internal-facing (no public IPs), connect to `VPC1` BIG-IP 1 (`10.1.10.11`) and BIG-IP 2 (`10.1.20.11`) by jumping through `VPC2` BIG-IP 1 (`<VPC2_BIGIP1_EIP>`):
+Because `VPC1`'s BIG-IPs are strictly internal-facing (no public IPs), connect to `VPC1` BIG-IP 1 (`10.1.10.11`) and BIG-IP 2 (`10.1.20.11`) by jumping through `VPC2` BIG-IP 1 (`<VPC2_BIGIP1_EIP>`):
 
 1. **Verify Device Service Clustering (DSC) Sync & Active/Standby Status**:
    ```bash
@@ -364,7 +419,7 @@ Because `VPC1` is strictly internal-facing (no public IPs), connect to `VPC1` BI
 
 ---
 
-### Test 4: Cross-AZ CFE Failover & Failback
+### Test 5: Cross-AZ CFE Failover & Failback
 
 #### Method A — Automated Failover Test via Ansible
 If you deployed with Terraform + Ansible, run Playbook `05` with `-e test_cfe_failover=true`. It triggers HA failover on `vpc1_bigip1`, waits for CFE to update the AWS Route Tables, verifies HTTP `200` continuity through the Public NLB, and prints the updated AWS Route Table ENI:

@@ -1,11 +1,36 @@
 output "public_application_url" {
-  description = "Public HTTP URL for end-to-end traffic (NLB -> VPC2 Active/Active BIG-IPs -> VPC1 Active/Standby BIG-IP VIP -> NGINX)"
+  description = "Public HTTP URL for end-to-end traffic (Public NLB -> VPC2 Active/Active BIG-IPs -> VPC1 Active/Standby BIG-IP VIP -> NGINX)"
   value       = "http://${aws_lb.public_nlb.dns_name}"
 }
 
 output "public_nlb_dns_name" {
   description = "Public-facing NLB DNS name in VPC2"
   value       = aws_lb.public_nlb.dns_name
+}
+
+output "internal_application_url" {
+  description = "Internal HTTP URL reachable from VPC1 Test Client via TGW (VPC2 Internal NLB -> VPC2 Active/Active BIG-IPs -> TGW -> VPC1 Active/Standby BIG-IP VIP -> NGINX)"
+  value       = "http://${aws_lb.internal_nlb.dns_name}"
+}
+
+output "internal_nlb_dns_name" {
+  description = "Internal-facing NLB DNS name in VPC2"
+  value       = aws_lb.internal_nlb.dns_name
+}
+
+output "test_client_public_ip" {
+  description = "Elastic IP attached to the VPC1 Test Ubuntu Client VM for direct SSH access"
+  value       = aws_eip.test_client.public_ip
+}
+
+output "test_client_private_ip" {
+  description = "Private IP of the VPC1 Test Ubuntu Client VM in VPC1 Client Subnet (10.1.30.0/24)"
+  value       = local.vpc1.test_client_private_ip
+}
+
+output "test_client_ssh_command" {
+  description = "SSH command to connect directly to the VPC1 Test Ubuntu Client VM"
+  value       = "ssh -i ${var.ssh_private_key_path} ubuntu@${aws_eip.test_client.public_ip}"
 }
 
 output "bigip_admin_secret_arn" {

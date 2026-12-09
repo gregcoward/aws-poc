@@ -13,6 +13,7 @@ all:
     vpc1_external_rtb_id: "rtb-0123456789abcdef0"
     vpc1_internal_rtb_id: "rtb-0123456789abcdef1"
     public_nlb_dns: "f5-poc-public-nlb-xxxx.elb.us-east-1.amazonaws.com"
+    internal_nlb_dns: "internal-f5-poc-int-nlb-xxxx.elb.us-east-1.amazonaws.com"
     vpc1_cidr: "10.1.0.0/16"
     vpc1_failover_vip_cidr: "192.168.100.0/24"
     vpc1_failover_vip: "192.168.100.10"
@@ -104,5 +105,13 @@ all:
       hosts:
         ubuntu_nginx:
           ansible_host: "10.1.12.50"
+          ansible_user: "ubuntu"
+          availability_zone: "us-east-1a"
+
+    test_clients:
+      hosts:
+        ubuntu_test_client:
+          ansible_host: "203.0.113.60"
+          private_ip: "10.1.30.50"
           ansible_user: "ubuntu"
           availability_zone: "us-east-1a"

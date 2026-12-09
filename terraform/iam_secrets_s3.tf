@@ -3,12 +3,12 @@
 # ==============================================================================
 
 resource "random_password" "bigip_admin" {
-  count            = var.bigip_admin_password == "" ? 1 : 0
-  length           = 20
-  special          = false
-  min_upper        = 2
-  min_lower        = 2
-  min_numeric      = 2
+  count       = var.bigip_admin_password == "" ? 1 : 0
+  length      = 20
+  special     = false
+  min_upper   = 2
+  min_lower   = 2
+  min_numeric = 2
 }
 
 resource "random_id" "suffix" {

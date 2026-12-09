@@ -83,96 +83,52 @@ Resources:
                 Action: [ec2:DescribeInstances, ec2:DescribeInstanceStatus, ec2:DescribeNetworkInterfaces, ec2:DescribeAddresses, ec2:DescribeRouteTables, ec2:DescribeSubnets, ec2:DescribeVpcs, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses, ec2:AssociateAddress, ec2:DisassociateAddress, ec2:CreateRoute, ec2:ReplaceRoute, ec2:DeleteRoute]
                 Resource: '*'
 
-  BigIpProfile:
-    Type: AWS::IAM::InstanceProfile
-    Properties: { Roles: [!Ref BigIpRole] }
-
+  BigIpProfile: { Type: 'AWS::IAM::InstanceProfile', Properties: { Roles: [!Ref BigIpRole] } }
   UbuntuRole:
     Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }]
-      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]
-
-  UbuntuProfile:
-    Type: AWS::IAM::InstanceProfile
-    Properties: { Roles: [!Ref UbuntuRole] }
+    Properties: { AssumeRolePolicyDocument: { Version: '2012-10-17', Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }] }, ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore] }
+  UbuntuProfile: { Type: 'AWS::IAM::InstanceProfile', Properties: { Roles: [!Ref UbuntuRole] } }
 
   # --- VPC 1: Internal-Facing VPC (10.1.0.0/16) ---
-  Vpc1:
-    Type: AWS::EC2::VPC
-    Properties: { CidrBlock: 10.1.0.0/16, EnableDnsSupport: true, EnableDnsHostnames: true, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-internal' }] }
-  Vpc1MgmtAz1:
-    Type: AWS::EC2::Subnet
-    Properties: { VpcId: !Ref Vpc1, AvailabilityZone: !Ref AvailabilityZone1, CidrBlock: 10.1.10.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-mgmt-az1' }] }
-  Vpc1MgmtAz2:
-    Type: AWS::EC2::Subnet
-    Properties: { VpcId: !Ref Vpc1, AvailabilityZone: !Ref AvailabilityZone2, CidrBlock: 10.1.20.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-mgmt-az2' }] }
-  Vpc1ExtAz1:
-    Type: AWS::EC2::Subnet
-    Properties: { VpcId: !Ref Vpc1, AvailabilityZone: !Ref AvailabilityZone1, CidrBlock: 10.1.11.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-ext-az1' }] }
-  Vpc1ExtAz2:
-    Type: AWS::EC2::Subnet
-    Properties: { VpcId: !Ref Vpc1, AvailabilityZone: !Ref AvailabilityZone2, CidrBlock: 10.1.21.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-ext-az2' }] }
-  Vpc1IntAz1:
-    Type: AWS::EC2::Subnet
-    Properties: { VpcId: !Ref Vpc1, AvailabilityZone: !Ref AvailabilityZone1, CidrBlock: 10.1.12.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-int-az1' }] }
-  Vpc1IntAz2:
-    Type: AWS::EC2::Subnet
-    Properties: { VpcId: !Ref Vpc1, AvailabilityZone: !Ref AvailabilityZone2, CidrBlock: 10.1.22.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-int-az2' }] }
+  Vpc1: { Type: 'AWS::EC2::VPC', Properties: { CidrBlock: 10.1.0.0/16, EnableDnsSupport: true, EnableDnsHostnames: true, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-internal' }] } }
+  Vpc1MgmtAz1: { Type: 'AWS::EC2::Subnet', Properties: { VpcId: !Ref Vpc1, AvailabilityZone: !Ref AvailabilityZone1, CidrBlock: 10.1.10.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-mgmt-az1' }] } }
+  Vpc1MgmtAz2: { Type: 'AWS::EC2::Subnet', Properties: { VpcId: !Ref Vpc1, AvailabilityZone: !Ref AvailabilityZone2, CidrBlock: 10.1.20.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-mgmt-az2' }] } }
+  Vpc1ExtAz1: { Type: 'AWS::EC2::Subnet', Properties: { VpcId: !Ref Vpc1, AvailabilityZone: !Ref AvailabilityZone1, CidrBlock: 10.1.11.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-ext-az1' }] } }
+  Vpc1ExtAz2: { Type: 'AWS::EC2::Subnet', Properties: { VpcId: !Ref Vpc1, AvailabilityZone: !Ref AvailabilityZone2, CidrBlock: 10.1.21.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-ext-az2' }] } }
+  Vpc1IntAz1: { Type: 'AWS::EC2::Subnet', Properties: { VpcId: !Ref Vpc1, AvailabilityZone: !Ref AvailabilityZone1, CidrBlock: 10.1.12.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-int-az1' }] } }
+  Vpc1IntAz2: { Type: 'AWS::EC2::Subnet', Properties: { VpcId: !Ref Vpc1, AvailabilityZone: !Ref AvailabilityZone2, CidrBlock: 10.1.22.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-int-az2' }] } }
 
-  Vpc1MgmtRtb:
-    Type: AWS::EC2::RouteTable
-    Properties: { VpcId: !Ref Vpc1, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-mgmt-rtb' }] }
+  Vpc1MgmtRtb: { Type: 'AWS::EC2::RouteTable', Properties: { VpcId: !Ref Vpc1, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-mgmt-rtb' }] } }
   Vpc1MgmtRtbA1: { Type: 'AWS::EC2::SubnetRouteTableAssociation', Properties: { SubnetId: !Ref Vpc1MgmtAz1, RouteTableId: !Ref Vpc1MgmtRtb } }
   Vpc1MgmtRtbA2: { Type: 'AWS::EC2::SubnetRouteTableAssociation', Properties: { SubnetId: !Ref Vpc1MgmtAz2, RouteTableId: !Ref Vpc1MgmtRtb } }
 
-  Vpc1ExtRtb:
-    Type: AWS::EC2::RouteTable
-    Properties:
-      VpcId: !Ref Vpc1
-      Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-ext-rtb' }, { Key: f5_cloud_failover_label, Value: !Sub '${EnvironmentPrefix}-vpc1-ha' }, { Key: f5_self_ips, Value: '10.1.11.11,10.1.21.11' }]
+  Vpc1ExtRtb: { Type: 'AWS::EC2::RouteTable', Properties: { VpcId: !Ref Vpc1, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-ext-rtb' }, { Key: f5_cloud_failover_label, Value: !Sub '${EnvironmentPrefix}-vpc1-ha' }, { Key: f5_self_ips, Value: '10.1.11.11,10.1.21.11' }] } }
   Vpc1ExtRtbA1: { Type: 'AWS::EC2::SubnetRouteTableAssociation', Properties: { SubnetId: !Ref Vpc1ExtAz1, RouteTableId: !Ref Vpc1ExtRtb } }
   Vpc1ExtRtbA2: { Type: 'AWS::EC2::SubnetRouteTableAssociation', Properties: { SubnetId: !Ref Vpc1ExtAz2, RouteTableId: !Ref Vpc1ExtRtb } }
 
-  Vpc1IntRtb:
-    Type: AWS::EC2::RouteTable
-    Properties:
-      VpcId: !Ref Vpc1
-      Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-int-rtb' }, { Key: f5_cloud_failover_label, Value: !Sub '${EnvironmentPrefix}-vpc1-ha' }, { Key: f5_self_ips, Value: '10.1.12.11,10.1.22.11' }]
+  Vpc1IntRtb: { Type: 'AWS::EC2::RouteTable', Properties: { VpcId: !Ref Vpc1, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-int-rtb' }, { Key: f5_cloud_failover_label, Value: !Sub '${EnvironmentPrefix}-vpc1-ha' }, { Key: f5_self_ips, Value: '10.1.12.11,10.1.22.11' }] } }
   Vpc1IntRtbA1: { Type: 'AWS::EC2::SubnetRouteTableAssociation', Properties: { SubnetId: !Ref Vpc1IntAz1, RouteTableId: !Ref Vpc1IntRtb } }
   Vpc1IntRtbA2: { Type: 'AWS::EC2::SubnetRouteTableAssociation', Properties: { SubnetId: !Ref Vpc1IntAz2, RouteTableId: !Ref Vpc1IntRtb } }
 
-  Vpc1S3Vpce:
-    Type: AWS::EC2::VPCEndpoint
-    Properties: { VpcId: !Ref Vpc1, ServiceName: !Sub 'com.amazonaws.${AWS::Region}.s3', VpcEndpointType: Gateway, RouteTableIds: [!Ref Vpc1MgmtRtb, !Ref Vpc1ExtRtb, !Ref Vpc1IntRtb] }
+  Vpc1S3Vpce: { Type: 'AWS::EC2::VPCEndpoint', Properties: { VpcId: !Ref Vpc1, ServiceName: !Sub 'com.amazonaws.${AWS::Region}.s3', VpcEndpointType: Gateway, RouteTableIds: [!Ref Vpc1MgmtRtb, !Ref Vpc1ExtRtb, !Ref Vpc1IntRtb] } }
+  Vpc1Igw: { Type: 'AWS::EC2::InternetGateway' }
+  Vpc1IgwAtt: { Type: 'AWS::EC2::VPCGatewayAttachment', Properties: { VpcId: !Ref Vpc1, InternetGatewayId: !Ref Vpc1Igw } }
+  Vpc1ClientAz1: { Type: 'AWS::EC2::Subnet', Properties: { VpcId: !Ref Vpc1, AvailabilityZone: !Ref AvailabilityZone1, CidrBlock: 10.1.30.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-client-az1' }] } }
+  Vpc1ClientRtb: { Type: 'AWS::EC2::RouteTable', Properties: { VpcId: !Ref Vpc1, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-client-rtb' }] } }
+  Vpc1ClientDefIgw: { Type: 'AWS::EC2::Route', DependsOn: Vpc1IgwAtt, Properties: { RouteTableId: !Ref Vpc1ClientRtb, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Vpc1Igw } }
+  Vpc1ClientRtbA1: { Type: 'AWS::EC2::SubnetRouteTableAssociation', Properties: { SubnetId: !Ref Vpc1ClientAz1, RouteTableId: !Ref Vpc1ClientRtb } }
 
   # --- VPC 2: Public / Edge VPC (10.2.0.0/16) ---
-  Vpc2:
-    Type: AWS::EC2::VPC
-    Properties: { CidrBlock: 10.2.0.0/16, EnableDnsSupport: true, EnableDnsHostnames: true, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-edge' }] }
+  Vpc2: { Type: 'AWS::EC2::VPC', Properties: { CidrBlock: 10.2.0.0/16, EnableDnsSupport: true, EnableDnsHostnames: true, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-edge' }] } }
   Vpc2Igw: { Type: 'AWS::EC2::InternetGateway' }
   Vpc2IgwAtt: { Type: 'AWS::EC2::VPCGatewayAttachment', Properties: { VpcId: !Ref Vpc2, InternetGatewayId: !Ref Vpc2Igw } }
 
-  Vpc2MgmtAz1:
-    Type: AWS::EC2::Subnet
-    Properties: { VpcId: !Ref Vpc2, AvailabilityZone: !Ref AvailabilityZone1, CidrBlock: 10.2.10.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-mgmt-az1' }] }
-  Vpc2MgmtAz2:
-    Type: AWS::EC2::Subnet
-    Properties: { VpcId: !Ref Vpc2, AvailabilityZone: !Ref AvailabilityZone2, CidrBlock: 10.2.20.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-mgmt-az2' }] }
-  Vpc2ExtAz1:
-    Type: AWS::EC2::Subnet
-    Properties: { VpcId: !Ref Vpc2, AvailabilityZone: !Ref AvailabilityZone1, CidrBlock: 10.2.11.0/24, MapPublicIpOnLaunch: false, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-ext-az1' }] }
-  Vpc2ExtAz2:
-    Type: AWS::EC2::Subnet
-    Properties: { VpcId: !Ref Vpc2, AvailabilityZone: !Ref AvailabilityZone2, CidrBlock: 10.2.21.0/24, MapPublicIpOnLaunch: false, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-ext-az2' }] }
-  Vpc2IntAz1:
-    Type: AWS::EC2::Subnet
-    Properties: { VpcId: !Ref Vpc2, AvailabilityZone: !Ref AvailabilityZone1, CidrBlock: 10.2.12.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-int-az1' }] }
-  Vpc2IntAz2:
-    Type: AWS::EC2::Subnet
-    Properties: { VpcId: !Ref Vpc2, AvailabilityZone: !Ref AvailabilityZone2, CidrBlock: 10.2.22.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-int-az2' }] }
+  Vpc2MgmtAz1: { Type: 'AWS::EC2::Subnet', Properties: { VpcId: !Ref Vpc2, AvailabilityZone: !Ref AvailabilityZone1, CidrBlock: 10.2.10.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-mgmt-az1' }] } }
+  Vpc2MgmtAz2: { Type: 'AWS::EC2::Subnet', Properties: { VpcId: !Ref Vpc2, AvailabilityZone: !Ref AvailabilityZone2, CidrBlock: 10.2.20.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-mgmt-az2' }] } }
+  Vpc2ExtAz1: { Type: 'AWS::EC2::Subnet', Properties: { VpcId: !Ref Vpc2, AvailabilityZone: !Ref AvailabilityZone1, CidrBlock: 10.2.11.0/24, MapPublicIpOnLaunch: false, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-ext-az1' }] } }
+  Vpc2ExtAz2: { Type: 'AWS::EC2::Subnet', Properties: { VpcId: !Ref Vpc2, AvailabilityZone: !Ref AvailabilityZone2, CidrBlock: 10.2.21.0/24, MapPublicIpOnLaunch: false, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-ext-az2' }] } }
+  Vpc2IntAz1: { Type: 'AWS::EC2::Subnet', Properties: { VpcId: !Ref Vpc2, AvailabilityZone: !Ref AvailabilityZone1, CidrBlock: 10.2.12.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-int-az1' }] } }
+  Vpc2IntAz2: { Type: 'AWS::EC2::Subnet', Properties: { VpcId: !Ref Vpc2, AvailabilityZone: !Ref AvailabilityZone2, CidrBlock: 10.2.22.0/24, Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-int-az2' }] } }
 
   Vpc2NatEip: { Type: 'AWS::EC2::EIP', DependsOn: Vpc2IgwAtt, Properties: { Domain: vpc } }
   Vpc2NatGw: { Type: 'AWS::EC2::NatGateway', DependsOn: Vpc2IgwAtt, Properties: { AllocationId: !GetAtt Vpc2NatEip.AllocationId, SubnetId: !Ref Vpc2ExtAz1 } }
@@ -218,73 +174,35 @@ Resources:
   Vpc1MgmtDefTgw: { Type: 'AWS::EC2::Route', DependsOn: Vpc1TgwAtt, Properties: { RouteTableId: !Ref Vpc1MgmtRtb, DestinationCidrBlock: 0.0.0.0/0, TransitGatewayId: !Ref Tgw } }
   Vpc1ExtDefTgw: { Type: 'AWS::EC2::Route', DependsOn: Vpc1TgwAtt, Properties: { RouteTableId: !Ref Vpc1ExtRtb, DestinationCidrBlock: 0.0.0.0/0, TransitGatewayId: !Ref Tgw } }
   Vpc1IntDefTgw: { Type: 'AWS::EC2::Route', DependsOn: Vpc1TgwAtt, Properties: { RouteTableId: !Ref Vpc1IntRtb, DestinationCidrBlock: 0.0.0.0/0, TransitGatewayId: !Ref Tgw } }
+  Vpc1ClientToVpc2: { Type: 'AWS::EC2::Route', DependsOn: Vpc1TgwAtt, Properties: { RouteTableId: !Ref Vpc1ClientRtb, DestinationCidrBlock: 10.2.0.0/16, TransitGatewayId: !Ref Tgw } }
   Vpc1ExtVipRt: { Type: 'AWS::EC2::Route', Properties: { RouteTableId: !Ref Vpc1ExtRtb, DestinationCidrBlock: 192.168.100.0/24, NetworkInterfaceId: !Ref Vpc1B1ExtEni } }
   Vpc1IntVipRt: { Type: 'AWS::EC2::Route', Properties: { RouteTableId: !Ref Vpc1IntRtb, DestinationCidrBlock: 192.168.100.0/24, NetworkInterfaceId: !Ref Vpc1B1IntEni } }
 
   # --- Security Groups ---
   Vpc1MgmtSg:
     Type: AWS::EC2::SecurityGroup
-    Properties:
-      VpcId: !Ref Vpc1
-      GroupDescription: VPC1 BIG-IP Mgmt SG
-      SecurityGroupIngress:
-        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: 10.1.0.0/16 }
-        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 10.1.0.0/16 }
-        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: 10.2.0.0/16 }
-        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 10.2.0.0/16 }
+    Properties: { VpcId: !Ref Vpc1, GroupDescription: VPC1 BIG-IP Mgmt SG, SecurityGroupIngress: [{ IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: 10.1.0.0/16 }, { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 10.1.0.0/16 }, { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: 10.2.0.0/16 }, { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 10.2.0.0/16 }] }
   Vpc1ExtSg:
     Type: AWS::EC2::SecurityGroup
-    Properties:
-      VpcId: !Ref Vpc1
-      GroupDescription: VPC1 BIG-IP External SG
-      SecurityGroupIngress:
-        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 10.2.0.0/16 }
-        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 10.2.0.0/16 }
-        - { IpProtocol: icmp, FromPort: -1, ToPort: -1, CidrIp: 10.2.0.0/16 }
+    Properties: { VpcId: !Ref Vpc1, GroupDescription: VPC1 BIG-IP External SG, SecurityGroupIngress: [{ IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 10.2.0.0/16 }, { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 10.2.0.0/16 }, { IpProtocol: icmp, FromPort: -1, ToPort: -1, CidrIp: 10.2.0.0/16 }] }
   Vpc1IntSg:
     Type: AWS::EC2::SecurityGroup
-    Properties:
-      VpcId: !Ref Vpc1
-      GroupDescription: VPC1 BIG-IP Internal & DSC HA SG
-      SecurityGroupIngress:
-        - { IpProtocol: tcp, FromPort: 4353, ToPort: 4353, CidrIp: 10.1.0.0/16 }
-        - { IpProtocol: udp, FromPort: 1026, ToPort: 1026, CidrIp: 10.1.0.0/16 }
-        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 10.1.0.0/16 }
-        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 10.1.0.0/16 }
+    Properties: { VpcId: !Ref Vpc1, GroupDescription: VPC1 BIG-IP Internal SG, SecurityGroupIngress: [{ IpProtocol: tcp, FromPort: 4353, ToPort: 4353, CidrIp: 10.1.0.0/16 }, { IpProtocol: udp, FromPort: 1026, ToPort: 1026, CidrIp: 10.1.0.0/16 }, { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 10.1.0.0/16 }, { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 10.1.0.0/16 }] }
   UbuntuSg:
     Type: AWS::EC2::SecurityGroup
-    Properties:
-      VpcId: !Ref Vpc1
-      GroupDescription: Backend Ubuntu NGINX SG
-      SecurityGroupIngress:
-        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, SourceSecurityGroupId: !Ref Vpc1IntSg }
-        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: 10.1.0.0/16 }
-        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: 10.2.0.0/16 }
+    Properties: { VpcId: !Ref Vpc1, GroupDescription: Backend Ubuntu NGINX SG, SecurityGroupIngress: [{ IpProtocol: tcp, FromPort: 80, ToPort: 80, SourceSecurityGroupId: !Ref Vpc1IntSg }, { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: 10.1.0.0/16 }, { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: 10.2.0.0/16 }] }
+  TestClientSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties: { VpcId: !Ref Vpc1, GroupDescription: VPC1 Test Client SG, SecurityGroupIngress: [{ IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref RestrictedAdminCidr }] }
   Vpc2MgmtSg:
     Type: AWS::EC2::SecurityGroup
-    Properties:
-      VpcId: !Ref Vpc2
-      GroupDescription: VPC2 BIG-IP Mgmt SG
-      SecurityGroupIngress:
-        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref RestrictedAdminCidr }
-        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref RestrictedAdminCidr }
+    Properties: { VpcId: !Ref Vpc2, GroupDescription: VPC2 BIG-IP Mgmt SG, SecurityGroupIngress: [{ IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref RestrictedAdminCidr }, { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref RestrictedAdminCidr }] }
   Vpc2ExtSg:
     Type: AWS::EC2::SecurityGroup
-    Properties:
-      VpcId: !Ref Vpc2
-      GroupDescription: VPC2 BIG-IP External SG
-      SecurityGroupIngress:
-        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
-        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+    Properties: { VpcId: !Ref Vpc2, GroupDescription: VPC2 BIG-IP External SG, SecurityGroupIngress: [{ IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }, { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }] }
   Vpc2IntSg:
     Type: AWS::EC2::SecurityGroup
-    Properties:
-      VpcId: !Ref Vpc2
-      GroupDescription: VPC2 BIG-IP Internal SG
-      SecurityGroupIngress:
-        - { IpProtocol: '-1', CidrIp: 10.2.0.0/16 }
-        - { IpProtocol: '-1', CidrIp: 10.1.0.0/16 }
-        - { IpProtocol: '-1', CidrIp: 192.168.100.0/24 }
+    Properties: { VpcId: !Ref Vpc2, GroupDescription: VPC2 BIG-IP Internal SG, SecurityGroupIngress: [{ IpProtocol: '-1', CidrIp: 10.2.0.0/16 }, { IpProtocol: '-1', CidrIp: 10.1.0.0/16 }, { IpProtocol: '-1', CidrIp: 192.168.100.0/24 }] }
 
   # --- Backend Ubuntu NGINX VM in VPC1 Internal Subnet (10.1.12.50) ---
   UbuntuNginxInstance:
@@ -317,41 +235,50 @@ Resources:
           systemctl enable --now nginx && systemctl restart nginx
       Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-ubuntu-nginx' }]
 
+  # --- Test Ubuntu Client VM in VPC1 Client Subnet (10.1.30.50 + EIP) ---
+  TestClientInstance:
+    Type: AWS::EC2::Instance
+    DependsOn: [Vpc1ClientDefIgw, Vpc1ClientToVpc2]
+    Properties:
+      ImageId: !Ref UbuntuAmiSsmParameter
+      InstanceType: !Ref UbuntuInstanceType
+      KeyName: !Ref KeyPairName
+      IamInstanceProfile: !Ref UbuntuProfile
+      SubnetId: !Ref Vpc1ClientAz1
+      PrivateIpAddress: 10.1.30.50
+      SecurityGroupIds: [!Ref TestClientSg]
+      MetadataOptions: { HttpEndpoint: enabled, HttpTokens: required }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          for a in 1 2 3 4 5; do apt-get update -y && apt-get install -y curl jq dnsutils && break; sleep 10; done
+          cat <<'EOF' > /etc/profile.d/f5_test_client.sh
+          export INTERNAL_NLB_DNS="${InternalNlb.DNSName}"
+          export INTERNAL_APP_URL="http://${InternalNlb.DNSName}"
+          export PUBLIC_NLB_DNS="${PublicNlb.DNSName}"
+          export PUBLIC_APP_URL="http://${PublicNlb.DNSName}"
+          EOF
+          cat <<'EOF' > /home/ubuntu/test-e2e.sh
+          #!/bin/bash
+          set -euo pipefail
+          URL="http://${InternalNlb.DNSName}"
+          dig +short "${InternalNlb.DNSName}" || true
+          curl -i --max-time 10 "$URL"
+          for i in $(seq 1 10); do curl -fsS --max-time 5 -o /dev/null -w "Request $i: HTTP %{http_code} (remote_ip=%{remote_ip}, time=%{time_total}s)\n" "$URL"; done
+          EOF
+          chown ubuntu:ubuntu /home/ubuntu/test-e2e.sh && chmod 0755 /home/ubuntu/test-e2e.sh
+      Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc1-test-client' }]
+  TestClientEip: { Type: 'AWS::EC2::EIP', DependsOn: Vpc1IgwAtt, Properties: { Domain: vpc, InstanceId: !Ref TestClientInstance } }
+
   # --- VPC1 Active/Standby BIG-IP VE Pair ENIs ---
   Vpc1B1MgmtEni: { Type: 'AWS::EC2::NetworkInterface', Properties: { SubnetId: !Ref Vpc1MgmtAz1, GroupSet: [!Ref Vpc1MgmtSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.1.10.11, Primary: true }] } }
-  Vpc1B1ExtEni:
-    Type: AWS::EC2::NetworkInterface
-    Properties:
-      SubnetId: !Ref Vpc1ExtAz1
-      SourceDestCheck: false
-      GroupSet: [!Ref Vpc1ExtSg]
-      PrivateIpAddresses: [{ PrivateIpAddress: 10.1.11.11, Primary: true }, { PrivateIpAddress: 10.1.11.101, Primary: false }]
-      Tags: [{ Key: f5_cloud_failover_label, Value: !Sub '${EnvironmentPrefix}-vpc1-ha' }, { Key: f5_cloud_failover_nic_map, Value: external }]
-  Vpc1B1IntEni:
-    Type: AWS::EC2::NetworkInterface
-    Properties:
-      SubnetId: !Ref Vpc1IntAz1
-      SourceDestCheck: false
-      GroupSet: [!Ref Vpc1IntSg]
-      PrivateIpAddresses: [{ PrivateIpAddress: 10.1.12.11, Primary: true }, { PrivateIpAddress: 10.1.12.101, Primary: false }]
-      Tags: [{ Key: f5_cloud_failover_label, Value: !Sub '${EnvironmentPrefix}-vpc1-ha' }, { Key: f5_cloud_failover_nic_map, Value: internal }]
+  Vpc1B1ExtEni: { Type: 'AWS::EC2::NetworkInterface', Properties: { SubnetId: !Ref Vpc1ExtAz1, SourceDestCheck: false, GroupSet: [!Ref Vpc1ExtSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.1.11.11, Primary: true }, { PrivateIpAddress: 10.1.11.101, Primary: false }], Tags: [{ Key: f5_cloud_failover_label, Value: !Sub '${EnvironmentPrefix}-vpc1-ha' }, { Key: f5_cloud_failover_nic_map, Value: external }] } }
+  Vpc1B1IntEni: { Type: 'AWS::EC2::NetworkInterface', Properties: { SubnetId: !Ref Vpc1IntAz1, SourceDestCheck: false, GroupSet: [!Ref Vpc1IntSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.1.12.11, Primary: true }, { PrivateIpAddress: 10.1.12.101, Primary: false }], Tags: [{ Key: f5_cloud_failover_label, Value: !Sub '${EnvironmentPrefix}-vpc1-ha' }, { Key: f5_cloud_failover_nic_map, Value: internal }] } }
   Vpc1B2MgmtEni: { Type: 'AWS::EC2::NetworkInterface', Properties: { SubnetId: !Ref Vpc1MgmtAz2, GroupSet: [!Ref Vpc1MgmtSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.1.20.11, Primary: true }] } }
-  Vpc1B2ExtEni:
-    Type: AWS::EC2::NetworkInterface
-    Properties:
-      SubnetId: !Ref Vpc1ExtAz2
-      SourceDestCheck: false
-      GroupSet: [!Ref Vpc1ExtSg]
-      PrivateIpAddresses: [{ PrivateIpAddress: 10.1.21.11, Primary: true }, { PrivateIpAddress: 10.1.21.101, Primary: false }]
-      Tags: [{ Key: f5_cloud_failover_label, Value: !Sub '${EnvironmentPrefix}-vpc1-ha' }, { Key: f5_cloud_failover_nic_map, Value: external }]
-  Vpc1B2IntEni:
-    Type: AWS::EC2::NetworkInterface
-    Properties:
-      SubnetId: !Ref Vpc1IntAz2
-      SourceDestCheck: false
-      GroupSet: [!Ref Vpc1IntSg]
-      PrivateIpAddresses: [{ PrivateIpAddress: 10.1.22.11, Primary: true }, { PrivateIpAddress: 10.1.22.101, Primary: false }]
-      Tags: [{ Key: f5_cloud_failover_label, Value: !Sub '${EnvironmentPrefix}-vpc1-ha' }, { Key: f5_cloud_failover_nic_map, Value: internal }]
+  Vpc1B2ExtEni: { Type: 'AWS::EC2::NetworkInterface', Properties: { SubnetId: !Ref Vpc1ExtAz2, SourceDestCheck: false, GroupSet: [!Ref Vpc1ExtSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.1.21.11, Primary: true }, { PrivateIpAddress: 10.1.21.101, Primary: false }], Tags: [{ Key: f5_cloud_failover_label, Value: !Sub '${EnvironmentPrefix}-vpc1-ha' }, { Key: f5_cloud_failover_nic_map, Value: external }] } }
+  Vpc1B2IntEni: { Type: 'AWS::EC2::NetworkInterface', Properties: { SubnetId: !Ref Vpc1IntAz2, SourceDestCheck: false, GroupSet: [!Ref Vpc1IntSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.1.22.11, Primary: true }, { PrivateIpAddress: 10.1.22.101, Primary: false }], Tags: [{ Key: f5_cloud_failover_label, Value: !Sub '${EnvironmentPrefix}-vpc1-ha' }, { Key: f5_cloud_failover_nic_map, Value: internal }] } }
 
   # --- VPC1 BIG-IP 2 Instance (AZ2 - Standby) ---
   Vpc1BigIp2:
@@ -363,10 +290,7 @@ Resources:
       KeyName: !Ref KeyPairName
       IamInstanceProfile: !Ref BigIpProfile
       MetadataOptions: { HttpEndpoint: enabled, HttpTokens: optional, HttpPutResponseHopLimit: 2 }
-      NetworkInterfaces:
-        - { NetworkInterfaceId: !Ref Vpc1B2MgmtEni, DeviceIndex: '0' }
-        - { NetworkInterfaceId: !Ref Vpc1B2ExtEni, DeviceIndex: '1' }
-        - { NetworkInterfaceId: !Ref Vpc1B2IntEni, DeviceIndex: '2' }
+      NetworkInterfaces: [{ NetworkInterfaceId: !Ref Vpc1B2MgmtEni, DeviceIndex: '0' }, { NetworkInterfaceId: !Ref Vpc1B2ExtEni, DeviceIndex: '1' }, { NetworkInterfaceId: !Ref Vpc1B2IntEni, DeviceIndex: '2' }]
       UserData:
         Fn::Base64: !Sub |
           #!/bin/bash
@@ -374,15 +298,9 @@ Resources:
           exec > >(tee -a /var/log/cloud/startup-script.log) 2>&1
           cat << 'EOF' > /config/cloud/runtime-init-conf.yaml
           controls: { logLevel: info, logFilename: /var/log/cloud/bigIpRuntimeInit.log }
-          runtime_parameters:
-          - name: ADMIN_PASS
-            type: secret
-            secretProvider: { environment: aws, type: SecretsManager, version: AWSCURRENT, secretId: '${BigIpAdminSecret}' }
+          runtime_parameters: [{ name: ADMIN_PASS, type: secret, secretProvider: { environment: aws, type: SecretsManager, version: AWSCURRENT, secretId: '${BigIpAdminSecret}' } }]
           extension_packages:
-            install_operations:
-            - { extensionType: do, extensionVersion: '${DoVersion}' }
-            - { extensionType: as3, extensionVersion: '${As3Version}' }
-            - { extensionType: cfe, extensionVersion: '${CfeVersion}' }
+            install_operations: [{ extensionType: do, extensionVersion: '${DoVersion}' }, { extensionType: as3, extensionVersion: '${As3Version}' }, { extensionType: cfe, extensionVersion: '${CfeVersion}' }]
           extension_services:
             service_operations:
             - extensionType: do
@@ -407,22 +325,13 @@ Resources:
                   externalSecondarySelf: { class: SelfIp, address: 10.1.21.101/24, vlan: external, trafficGroup: traffic-group-local-only }
                   internalSelf: { class: SelfIp, address: 10.1.22.11/24, vlan: internal, allowService: all, trafficGroup: traffic-group-local-only }
                   internalSecondarySelf: { class: SelfIp, address: 10.1.22.101/24, vlan: internal, trafficGroup: traffic-group-local-only }
-                  defaultRoute: { class: Route, network: default, gw: 10.1.21.1 }
-                  peerInternalSubnetRoute: { class: Route, network: 10.1.12.0/24, gw: 10.1.22.1 }
+                  defaultRoute: { class: Route, network: default, gw: 10.1.21.1, localOnly: true }
+                  peerInternalSubnetRoute: { class: Route, network: 10.1.12.0/24, gw: 10.1.22.1, localOnly: true }
                   configsync: { class: ConfigSync, configsyncIp: /Common/internalSelf/address }
                   failoverAddress: { class: FailoverUnicast, address: /Common/internalSelf/address }
             - extensionType: cfe
               type: inline
-              value:
-                class: Cloud_Failover
-                environment: aws
-                externalStorage: { scopingName: '${CfeStateBucket}' }
-                failoverAddresses: { enabled: true, scopingTags: { f5_cloud_failover_label: '${EnvironmentPrefix}-vpc1-ha' } }
-                failoverRoutes:
-                  enabled: true
-                  routeGroupDefinitions:
-                  - { scopingName: '${Vpc1ExtRtb}', scopingAddressRanges: [{ range: 192.168.100.0/24 }], defaultNextHopAddresses: { discoveryType: static, items: [10.1.11.11, 10.1.21.11] } }
-                  - { scopingName: '${Vpc1IntRtb}', scopingAddressRanges: [{ range: 192.168.100.0/24 }], defaultNextHopAddresses: { discoveryType: static, items: [10.1.12.11, 10.1.22.11] } }
+              value: { class: Cloud_Failover, environment: aws, externalStorage: { scopingName: '${CfeStateBucket}' }, failoverAddresses: { enabled: true, scopingTags: { f5_cloud_failover_label: '${EnvironmentPrefix}-vpc1-ha' } }, failoverRoutes: { enabled: true, routeGroupDefinitions: [{ scopingName: '${Vpc1ExtRtb}', scopingAddressRanges: [{ range: 192.168.100.0/24 }], defaultNextHopAddresses: { discoveryType: static, items: [10.1.11.11, 10.1.21.11] } }, { scopingName: '${Vpc1IntRtb}', scopingAddressRanges: [{ range: 192.168.100.0/24 }], defaultNextHopAddresses: { discoveryType: static, items: [10.1.12.11, 10.1.22.11] } }] } }
           EOF
           PKG="/var/tmp/f5-runtime-init.gz.run"
           for i in $(seq 1 10); do curl -fSL --retry 3 "https://cdn.f5.com/product/cloudsolutions/f5-bigip-runtime-init/v${RuntimeInitVersion}/dist/f5-bigip-runtime-init-${RuntimeInitVersion}-1.gz.run" -o "$PKG" && break; sleep 10; done
@@ -441,10 +350,7 @@ Resources:
       KeyName: !Ref KeyPairName
       IamInstanceProfile: !Ref BigIpProfile
       MetadataOptions: { HttpEndpoint: enabled, HttpTokens: optional, HttpPutResponseHopLimit: 2 }
-      NetworkInterfaces:
-        - { NetworkInterfaceId: !Ref Vpc1B1MgmtEni, DeviceIndex: '0' }
-        - { NetworkInterfaceId: !Ref Vpc1B1ExtEni, DeviceIndex: '1' }
-        - { NetworkInterfaceId: !Ref Vpc1B1IntEni, DeviceIndex: '2' }
+      NetworkInterfaces: [{ NetworkInterfaceId: !Ref Vpc1B1MgmtEni, DeviceIndex: '0' }, { NetworkInterfaceId: !Ref Vpc1B1ExtEni, DeviceIndex: '1' }, { NetworkInterfaceId: !Ref Vpc1B1IntEni, DeviceIndex: '2' }]
       UserData:
         Fn::Base64: !Sub |
           #!/bin/bash
@@ -452,15 +358,9 @@ Resources:
           exec > >(tee -a /var/log/cloud/startup-script.log) 2>&1
           cat << 'EOF' > /config/cloud/runtime-init-base.yaml
           controls: { logLevel: info, logFilename: /var/log/cloud/bigIpRuntimeInit.log }
-          runtime_parameters:
-          - name: ADMIN_PASS
-            type: secret
-            secretProvider: { environment: aws, type: SecretsManager, version: AWSCURRENT, secretId: '${BigIpAdminSecret}' }
+          runtime_parameters: [{ name: ADMIN_PASS, type: secret, secretProvider: { environment: aws, type: SecretsManager, version: AWSCURRENT, secretId: '${BigIpAdminSecret}' } }]
           extension_packages:
-            install_operations:
-            - { extensionType: do, extensionVersion: '${DoVersion}' }
-            - { extensionType: as3, extensionVersion: '${As3Version}' }
-            - { extensionType: cfe, extensionVersion: '${CfeVersion}' }
+            install_operations: [{ extensionType: do, extensionVersion: '${DoVersion}' }, { extensionType: as3, extensionVersion: '${As3Version}' }, { extensionType: cfe, extensionVersion: '${CfeVersion}' }]
           extension_services:
             service_operations:
             - extensionType: do
@@ -485,50 +385,33 @@ Resources:
                   externalSecondarySelf: { class: SelfIp, address: 10.1.11.101/24, vlan: external, trafficGroup: traffic-group-local-only }
                   internalSelf: { class: SelfIp, address: 10.1.12.11/24, vlan: internal, allowService: all, trafficGroup: traffic-group-local-only }
                   internalSecondarySelf: { class: SelfIp, address: 10.1.12.101/24, vlan: internal, trafficGroup: traffic-group-local-only }
-                  defaultRoute: { class: Route, network: default, gw: 10.1.11.1 }
-                  peerInternalSubnetRoute: { class: Route, network: 10.1.22.0/24, gw: 10.1.12.1 }
+                  defaultRoute: { class: Route, network: default, gw: 10.1.11.1, localOnly: true }
+                  peerInternalSubnetRoute: { class: Route, network: 10.1.22.0/24, gw: 10.1.12.1, localOnly: true }
                   configsync: { class: ConfigSync, configsyncIp: /Common/internalSelf/address }
                   failoverAddress: { class: FailoverUnicast, address: /Common/internalSelf/address }
+                  failoverGroup: { class: DeviceGroup, type: sync-failover, members: [bigip1.vpc1.internal], owner: /Common/failoverGroup/members/0, autoSync: true, saveOnAutoSync: true, networkFailover: true }
           EOF
-          sed '/^extension_packages:/,/^extension_services:/{ /^extension_services:/!d; }' /config/cloud/runtime-init-base.yaml > /config/cloud/runtime-init-cluster.yaml
-          cat << 'EOF' >> /config/cloud/runtime-init-cluster.yaml
-                  trustPeer:
-                    class: DeviceTrust
-                    localUsername: admin
-                    remoteHost: 10.1.20.11
-                    remoteUsername: admin
-                    localPassword: '{{{ADMIN_PASS}}}' # ggignore
-                    remotePassword: '{{{ADMIN_PASS}}}' # ggignore
-                  failoverGroup: { class: DeviceGroup, type: sync-failover, members: [bigip1.vpc1.internal, bigip2.vpc1.internal], owner: /Common/failoverGroup/members/0, autoSync: true, saveOnAutoSync: true, networkFailover: true }
+          cat << 'EOF' > /config/cloud/runtime-init-cluster.yaml
+          controls: { logLevel: info, logFilename: /var/log/cloud/bigIpRuntimeInitCluster.log }
+          runtime_parameters: [{ name: ADMIN_PASS, type: secret, secretProvider: { environment: aws, type: SecretsManager, version: AWSCURRENT, secretId: '${BigIpAdminSecret}' } }]
+          extension_services:
+            service_operations:
             - extensionType: cfe
               type: inline
-              value:
-                class: Cloud_Failover
-                environment: aws
-                externalStorage: { scopingName: '${CfeStateBucket}' }
-                failoverAddresses: { enabled: true, scopingTags: { f5_cloud_failover_label: '${EnvironmentPrefix}-vpc1-ha' } }
-                failoverRoutes:
-                  enabled: true
-                  routeGroupDefinitions:
-                  - { scopingName: '${Vpc1ExtRtb}', scopingAddressRanges: [{ range: 192.168.100.0/24 }], defaultNextHopAddresses: { discoveryType: static, items: [10.1.11.11, 10.1.21.11] } }
-                  - { scopingName: '${Vpc1IntRtb}', scopingAddressRanges: [{ range: 192.168.100.0/24 }], defaultNextHopAddresses: { discoveryType: static, items: [10.1.12.11, 10.1.22.11] } }
+              value: { class: Cloud_Failover, environment: aws, externalStorage: { scopingName: '${CfeStateBucket}' }, failoverAddresses: { enabled: true, scopingTags: { f5_cloud_failover_label: '${EnvironmentPrefix}-vpc1-ha' } }, failoverRoutes: { enabled: true, routeGroupDefinitions: [{ scopingName: '${Vpc1ExtRtb}', scopingAddressRanges: [{ range: 192.168.100.0/24 }], defaultNextHopAddresses: { discoveryType: static, items: [10.1.11.11, 10.1.21.11] } }, { scopingName: '${Vpc1IntRtb}', scopingAddressRanges: [{ range: 192.168.100.0/24 }], defaultNextHopAddresses: { discoveryType: static, items: [10.1.12.11, 10.1.22.11] } }] } }
             - extensionType: as3
               type: inline
-              value:
-                class: AS3
-                action: deploy
-                persist: true
-                declaration:
-                  class: ADC
-                  schemaVersion: 3.45.0
-                  id: vpc1_internal_active_standby_app
-                  Internal_Tier:
-                    class: Tenant
-                    Web_App:
-                      class: Application
-                      template: http
-                      serviceMain: { class: Service_HTTP, virtualAddresses: [192.168.100.10], virtualPort: 80, snat: auto, pool: nginx_backend_pool }
-                      nginx_backend_pool: { class: Pool, monitors: [http], members: [{ servicePort: 80, serverAddresses: [10.1.12.50] }] }
+              value: { class: AS3, action: deploy, persist: true, declaration: { class: ADC, schemaVersion: 3.45.0, id: vpc1_internal_active_standby_app, Internal_Tier: { class: Tenant, Web_App: { class: Application, template: http, serviceMain: { class: Service_HTTP, virtualAddresses: [192.168.100.10], virtualPort: 80, snat: auto, pool: nginx_backend_pool }, nginx_backend_pool: { class: Pool, monitors: [http], members: [{ servicePort: 80, serverAddresses: [10.1.12.50] }] } } } } }
+          post_onboard_enabled:
+          - name: pair_dsc_cluster_and_sync
+            type: inline
+            commands:
+            - "tmsh modify /cm trust-domain /Common/Root add-device { device-ip 10.1.22.11 device-name bigip2.vpc1.internal username admin password '{{{ADMIN_PASS}}}' ca-device true }" # ggignore
+            - sleep 8
+            - "tmsh modify /cm device-group /Common/failoverGroup devices replace-all-with { bigip1.vpc1.internal bigip2.vpc1.internal } auto-sync enabled save-on-auto-sync true network-failover enabled"
+            - sleep 10
+            - tmsh run /cm config-sync force-full-load-push to-group failoverGroup
+            - tmsh save /sys config
           EOF
           PKG="/var/tmp/f5-runtime-init.gz.run"
           for i in $(seq 1 10); do curl -fSL --retry 3 "https://cdn.f5.com/product/cloudsolutions/f5-bigip-runtime-init/v${RuntimeInitVersion}/dist/f5-bigip-runtime-init-${RuntimeInitVersion}-1.gz.run" -o "$PKG" && break; sleep 10; done
@@ -542,22 +425,14 @@ Resources:
   Vpc2B1MgmtEni: { Type: 'AWS::EC2::NetworkInterface', Properties: { SubnetId: !Ref Vpc2MgmtAz1, GroupSet: [!Ref Vpc2MgmtSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.2.10.11, Primary: true }] } }
   Vpc2B1MgmtEip: { Type: 'AWS::EC2::EIP', Condition: EnableVpc2MgmtEips, DependsOn: Vpc2IgwAtt, Properties: { Domain: vpc } }
   Vpc2B1EipAssoc: { Type: 'AWS::EC2::EIPAssociation', Condition: EnableVpc2MgmtEips, Properties: { AllocationId: !GetAtt Vpc2B1MgmtEip.AllocationId, NetworkInterfaceId: !Ref Vpc2B1MgmtEni } }
-  Vpc2B1ExtEni:
-    Type: AWS::EC2::NetworkInterface
-    Properties: { SubnetId: !Ref Vpc2ExtAz1, SourceDestCheck: false, GroupSet: [!Ref Vpc2ExtSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.2.11.11, Primary: true }, { PrivateIpAddress: 10.2.11.101, Primary: false }] }
-  Vpc2B1IntEni:
-    Type: AWS::EC2::NetworkInterface
-    Properties: { SubnetId: !Ref Vpc2IntAz1, SourceDestCheck: false, GroupSet: [!Ref Vpc2IntSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.2.12.11, Primary: true }, { PrivateIpAddress: 10.2.12.101, Primary: false }] }
+  Vpc2B1ExtEni: { Type: 'AWS::EC2::NetworkInterface', Properties: { SubnetId: !Ref Vpc2ExtAz1, SourceDestCheck: false, GroupSet: [!Ref Vpc2ExtSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.2.11.11, Primary: true }, { PrivateIpAddress: 10.2.11.101, Primary: false }] } }
+  Vpc2B1IntEni: { Type: 'AWS::EC2::NetworkInterface', Properties: { SubnetId: !Ref Vpc2IntAz1, SourceDestCheck: false, GroupSet: [!Ref Vpc2IntSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.2.12.11, Primary: true }, { PrivateIpAddress: 10.2.12.101, Primary: false }] } }
 
   Vpc2B2MgmtEni: { Type: 'AWS::EC2::NetworkInterface', Properties: { SubnetId: !Ref Vpc2MgmtAz2, GroupSet: [!Ref Vpc2MgmtSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.2.20.11, Primary: true }] } }
   Vpc2B2MgmtEip: { Type: 'AWS::EC2::EIP', Condition: EnableVpc2MgmtEips, DependsOn: Vpc2IgwAtt, Properties: { Domain: vpc } }
   Vpc2B2EipAssoc: { Type: 'AWS::EC2::EIPAssociation', Condition: EnableVpc2MgmtEips, Properties: { AllocationId: !GetAtt Vpc2B2MgmtEip.AllocationId, NetworkInterfaceId: !Ref Vpc2B2MgmtEni } }
-  Vpc2B2ExtEni:
-    Type: AWS::EC2::NetworkInterface
-    Properties: { SubnetId: !Ref Vpc2ExtAz2, SourceDestCheck: false, GroupSet: [!Ref Vpc2ExtSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.2.21.11, Primary: true }, { PrivateIpAddress: 10.2.21.101, Primary: false }] }
-  Vpc2B2IntEni:
-    Type: AWS::EC2::NetworkInterface
-    Properties: { SubnetId: !Ref Vpc2IntAz2, SourceDestCheck: false, GroupSet: [!Ref Vpc2IntSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.2.22.11, Primary: true }, { PrivateIpAddress: 10.2.22.101, Primary: false }] }
+  Vpc2B2ExtEni: { Type: 'AWS::EC2::NetworkInterface', Properties: { SubnetId: !Ref Vpc2ExtAz2, SourceDestCheck: false, GroupSet: [!Ref Vpc2ExtSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.2.21.11, Primary: true }, { PrivateIpAddress: 10.2.21.101, Primary: false }] } }
+  Vpc2B2IntEni: { Type: 'AWS::EC2::NetworkInterface', Properties: { SubnetId: !Ref Vpc2IntAz2, SourceDestCheck: false, GroupSet: [!Ref Vpc2IntSg], PrivateIpAddresses: [{ PrivateIpAddress: 10.2.22.11, Primary: true }, { PrivateIpAddress: 10.2.22.101, Primary: false }] } }
 
   # --- VPC2 BIG-IP 1 Instance (AZ1 - Active/Active) ---
   Vpc2BigIp1:
@@ -569,10 +444,7 @@ Resources:
       KeyName: !Ref KeyPairName
       IamInstanceProfile: !Ref BigIpProfile
       MetadataOptions: { HttpEndpoint: enabled, HttpTokens: optional, HttpPutResponseHopLimit: 2 }
-      NetworkInterfaces:
-        - { NetworkInterfaceId: !Ref Vpc2B1MgmtEni, DeviceIndex: '0' }
-        - { NetworkInterfaceId: !Ref Vpc2B1ExtEni, DeviceIndex: '1' }
-        - { NetworkInterfaceId: !Ref Vpc2B1IntEni, DeviceIndex: '2' }
+      NetworkInterfaces: [{ NetworkInterfaceId: !Ref Vpc2B1MgmtEni, DeviceIndex: '0' }, { NetworkInterfaceId: !Ref Vpc2B1ExtEni, DeviceIndex: '1' }, { NetworkInterfaceId: !Ref Vpc2B1IntEni, DeviceIndex: '2' }]
       UserData:
         Fn::Base64: !Sub |
           #!/bin/bash
@@ -580,14 +452,9 @@ Resources:
           exec > >(tee -a /var/log/cloud/startup-script.log) 2>&1
           cat << 'EOF' > /config/cloud/runtime-init-conf.yaml
           controls: { logLevel: info, logFilename: /var/log/cloud/bigIpRuntimeInit.log }
-          runtime_parameters:
-          - name: ADMIN_PASS
-            type: secret
-            secretProvider: { environment: aws, type: SecretsManager, version: AWSCURRENT, secretId: '${BigIpAdminSecret}' }
+          runtime_parameters: [{ name: ADMIN_PASS, type: secret, secretProvider: { environment: aws, type: SecretsManager, version: AWSCURRENT, secretId: '${BigIpAdminSecret}' } }]
           extension_packages:
-            install_operations:
-            - { extensionType: do, extensionVersion: '${DoVersion}' }
-            - { extensionType: as3, extensionVersion: '${As3Version}' }
+            install_operations: [{ extensionType: do, extensionVersion: '${DoVersion}' }, { extensionType: as3, extensionVersion: '${As3Version}' }]
           extension_services:
             service_operations:
             - extensionType: do
@@ -617,22 +484,7 @@ Resources:
                   vpc1CidrRoute: { class: Route, network: 10.1.0.0/16, gw: 10.2.12.1 }
             - extensionType: as3
               type: inline
-              value:
-                class: AS3
-                action: deploy
-                persist: true
-                declaration:
-                  class: ADC
-                  schemaVersion: 3.45.0
-                  id: vpc2_edge_active_active_az1
-                  Edge_Tier:
-                    class: Tenant
-                    Public_Gateway:
-                      class: Application
-                      template: http
-                      serviceMain: { class: Service_HTTP, virtualAddresses: [10.2.11.101], virtualPort: 80, snat: { use: internal_snat_pool }, pool: vpc1_active_standby_vip_pool }
-                      internal_snat_pool: { class: SNAT_Pool, snatAddresses: [10.2.12.101] }
-                      vpc1_active_standby_vip_pool: { class: Pool, monitors: [http], members: [{ servicePort: 80, serverAddresses: [192.168.100.10] }] }
+              value: { class: AS3, action: deploy, persist: true, declaration: { class: ADC, schemaVersion: 3.45.0, id: vpc2_edge_active_active_az1, Edge_Tier: { class: Tenant, Public_Gateway: { class: Application, template: http, serviceMain: { class: Service_HTTP, virtualAddresses: [10.2.11.101], virtualPort: 80, snat: { use: internal_snat_pool }, pool: vpc1_active_standby_vip_pool }, internal_snat_pool: { class: SNAT_Pool, snatAddresses: [10.2.12.101] }, vpc1_active_standby_vip_pool: { class: Pool, monitors: [http], members: [{ servicePort: 80, serverAddresses: [192.168.100.10] }] } } } } }
           EOF
           PKG="/var/tmp/f5-runtime-init.gz.run"
           for i in $(seq 1 10); do curl -fSL --retry 3 "https://cdn.f5.com/product/cloudsolutions/f5-bigip-runtime-init/v${RuntimeInitVersion}/dist/f5-bigip-runtime-init-${RuntimeInitVersion}-1.gz.run" -o "$PKG" && break; sleep 10; done
@@ -651,10 +503,7 @@ Resources:
       KeyName: !Ref KeyPairName
       IamInstanceProfile: !Ref BigIpProfile
       MetadataOptions: { HttpEndpoint: enabled, HttpTokens: optional, HttpPutResponseHopLimit: 2 }
-      NetworkInterfaces:
-        - { NetworkInterfaceId: !Ref Vpc2B2MgmtEni, DeviceIndex: '0' }
-        - { NetworkInterfaceId: !Ref Vpc2B2ExtEni, DeviceIndex: '1' }
-        - { NetworkInterfaceId: !Ref Vpc2B2IntEni, DeviceIndex: '2' }
+      NetworkInterfaces: [{ NetworkInterfaceId: !Ref Vpc2B2MgmtEni, DeviceIndex: '0' }, { NetworkInterfaceId: !Ref Vpc2B2ExtEni, DeviceIndex: '1' }, { NetworkInterfaceId: !Ref Vpc2B2IntEni, DeviceIndex: '2' }]
       UserData:
         Fn::Base64: !Sub |
           #!/bin/bash
@@ -662,14 +511,9 @@ Resources:
           exec > >(tee -a /var/log/cloud/startup-script.log) 2>&1
           cat << 'EOF' > /config/cloud/runtime-init-conf.yaml
           controls: { logLevel: info, logFilename: /var/log/cloud/bigIpRuntimeInit.log }
-          runtime_parameters:
-          - name: ADMIN_PASS
-            type: secret
-            secretProvider: { environment: aws, type: SecretsManager, version: AWSCURRENT, secretId: '${BigIpAdminSecret}' }
+          runtime_parameters: [{ name: ADMIN_PASS, type: secret, secretProvider: { environment: aws, type: SecretsManager, version: AWSCURRENT, secretId: '${BigIpAdminSecret}' } }]
           extension_packages:
-            install_operations:
-            - { extensionType: do, extensionVersion: '${DoVersion}' }
-            - { extensionType: as3, extensionVersion: '${As3Version}' }
+            install_operations: [{ extensionType: do, extensionVersion: '${DoVersion}' }, { extensionType: as3, extensionVersion: '${As3Version}' }]
           extension_services:
             service_operations:
             - extensionType: do
@@ -699,22 +543,7 @@ Resources:
                   vpc1CidrRoute: { class: Route, network: 10.1.0.0/16, gw: 10.2.22.1 }
             - extensionType: as3
               type: inline
-              value:
-                class: AS3
-                action: deploy
-                persist: true
-                declaration:
-                  class: ADC
-                  schemaVersion: 3.45.0
-                  id: vpc2_edge_active_active_az2
-                  Edge_Tier:
-                    class: Tenant
-                    Public_Gateway:
-                      class: Application
-                      template: http
-                      serviceMain: { class: Service_HTTP, virtualAddresses: [10.2.21.101], virtualPort: 80, snat: { use: internal_snat_pool }, pool: vpc1_active_standby_vip_pool }
-                      internal_snat_pool: { class: SNAT_Pool, snatAddresses: [10.2.22.101] }
-                      vpc1_active_standby_vip_pool: { class: Pool, monitors: [http], members: [{ servicePort: 80, serverAddresses: [192.168.100.10] }] }
+              value: { class: AS3, action: deploy, persist: true, declaration: { class: ADC, schemaVersion: 3.45.0, id: vpc2_edge_active_active_az2, Edge_Tier: { class: Tenant, Public_Gateway: { class: Application, template: http, serviceMain: { class: Service_HTTP, virtualAddresses: [10.2.21.101], virtualPort: 80, snat: { use: internal_snat_pool }, pool: vpc1_active_standby_vip_pool }, internal_snat_pool: { class: SNAT_Pool, snatAddresses: [10.2.22.101] }, vpc1_active_standby_vip_pool: { class: Pool, monitors: [http], members: [{ servicePort: 80, serverAddresses: [192.168.100.10] }] } } } } }
           EOF
           PKG="/var/tmp/f5-runtime-init.gz.run"
           for i in $(seq 1 10); do curl -fSL --retry 3 "https://cdn.f5.com/product/cloudsolutions/f5-bigip-runtime-init/v${RuntimeInitVersion}/dist/f5-bigip-runtime-init-${RuntimeInitVersion}-1.gz.run" -o "$PKG" && break; sleep 10; done
@@ -723,50 +552,35 @@ Resources:
           tmsh modify sys sshd include "AllowTcpForwarding yes" && tmsh save sys config
       Tags: [{ Key: Name, Value: !Sub '${EnvironmentPrefix}-vpc2-bigip2-active-az2' }]
 
-  # --- Public-Facing Network Load Balancer in VPC2 ---
+  # --- Public & Internal Network Load Balancers in VPC2 ---
   PublicNlb:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
     DependsOn: Vpc2IgwAtt
-    Properties:
-      Name: !Sub '${EnvironmentPrefix}-public-nlb'
-      Scheme: internet-facing
-      Type: network
-      Subnets: [!Ref Vpc2ExtAz1, !Ref Vpc2ExtAz2]
-      LoadBalancerAttributes: [{ Key: load_balancing.cross_zone.enabled, Value: 'true' }]
-
+    Properties: { Name: !Sub '${EnvironmentPrefix}-public-nlb', Scheme: internet-facing, Type: network, Subnets: [!Ref Vpc2ExtAz1, !Ref Vpc2ExtAz2], LoadBalancerAttributes: [{ Key: load_balancing.cross_zone.enabled, Value: 'true' }] }
   PublicNlbTargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     DependsOn: [Vpc2BigIp1, Vpc2BigIp2]
-    Properties:
-      Name: !Sub '${EnvironmentPrefix}-vpc2-bigip-tg'
-      VpcId: !Ref Vpc2
-      Protocol: TCP
-      Port: 80
-      TargetType: ip
-      HealthCheckProtocol: HTTP
-      HealthCheckPath: /
-      HealthCheckPort: '80'
-      HealthyThresholdCount: 2
-      UnhealthyThresholdCount: 2
-      HealthCheckIntervalSeconds: 10
-      TargetGroupAttributes: [{ Key: preserve_client_ip.enabled, Value: 'false' }]
-      Targets:
-        - { Id: 10.2.11.101, Port: 80, AvailabilityZone: !Ref AvailabilityZone1 }
-        - { Id: 10.2.21.101, Port: 80, AvailabilityZone: !Ref AvailabilityZone2 }
+    Properties: { Name: !Sub '${EnvironmentPrefix}-vpc2-bigip-tg', VpcId: !Ref Vpc2, Protocol: TCP, Port: 80, TargetType: ip, HealthCheckProtocol: HTTP, HealthCheckPath: /, HealthCheckPort: '80', HealthyThresholdCount: 2, UnhealthyThresholdCount: 2, HealthCheckIntervalSeconds: 10, TargetGroupAttributes: [{ Key: preserve_client_ip.enabled, Value: 'false' }], Targets: [{ Id: 10.2.11.101, Port: 80, AvailabilityZone: !Ref AvailabilityZone1 }, { Id: 10.2.21.101, Port: 80, AvailabilityZone: !Ref AvailabilityZone2 }] }
+  PublicNlbHttpListener: { Type: 'AWS::ElasticLoadBalancingV2::Listener', Properties: { LoadBalancerArn: !Ref PublicNlb, Protocol: TCP, Port: 80, DefaultActions: [{ Type: forward, TargetGroupArn: !Ref PublicNlbTargetGroup }] } }
 
-  PublicNlbHttpListener:
-    Type: AWS::ElasticLoadBalancingV2::Listener
-    Properties:
-      LoadBalancerArn: !Ref PublicNlb
-      Protocol: TCP
-      Port: 80
-      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref PublicNlbTargetGroup }]
+  InternalNlb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties: { Name: !Sub '${EnvironmentPrefix}-int-nlb', Scheme: internal, Type: network, Subnets: [!Ref Vpc2ExtAz1, !Ref Vpc2ExtAz2], LoadBalancerAttributes: [{ Key: load_balancing.cross_zone.enabled, Value: 'true' }] }
+  InternalNlbTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    DependsOn: [Vpc2BigIp1, Vpc2BigIp2]
+    Properties: { Name: !Sub '${EnvironmentPrefix}-vpc2-int-tg', VpcId: !Ref Vpc2, Protocol: TCP, Port: 80, TargetType: ip, HealthCheckProtocol: HTTP, HealthCheckPath: /, HealthCheckPort: '80', HealthyThresholdCount: 2, UnhealthyThresholdCount: 2, HealthCheckIntervalSeconds: 10, TargetGroupAttributes: [{ Key: preserve_client_ip.enabled, Value: 'false' }], Targets: [{ Id: 10.2.11.101, Port: 80, AvailabilityZone: !Ref AvailabilityZone1 }, { Id: 10.2.21.101, Port: 80, AvailabilityZone: !Ref AvailabilityZone2 }] }
+  InternalNlbHttpListener: { Type: 'AWS::ElasticLoadBalancingV2::Listener', Properties: { LoadBalancerArn: !Ref InternalNlb, Protocol: TCP, Port: 80, DefaultActions: [{ Type: forward, TargetGroupArn: !Ref InternalNlbTargetGroup }] } }
 
 Outputs:
   PublicApplicationUrl:
     Description: Public HTTP URL (NLB -> VPC2 Active/Active -> TGW -> VPC1 Active/Standby VIP -> NGINX)
     Value: !Sub 'http://${PublicNlb.DNSName}'
   PublicNlbDnsName: { Value: !GetAtt PublicNlb.DNSName }
+  InternalApplicationUrl: { Value: !Sub 'http://${InternalNlb.DNSName}' }
+  InternalNlbDnsName: { Value: !GetAtt InternalNlb.DNSName }
+  TestClientPublicIp: { Value: !Ref TestClientEip }
+  TestClientPrivateIp: { Value: 10.1.30.50 }
   BigIpAdminSecretArn: { Value: !Ref BigIpAdminSecret }
   CfeStateBucketName: { Value: !Ref CfeStateBucket }
   VPC1Id: { Value: !Ref Vpc1 }

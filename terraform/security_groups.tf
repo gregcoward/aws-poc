@@ -174,6 +174,29 @@ resource "aws_security_group" "ubuntu_nginx" {
   tags = { Name = "${var.environment_prefix}-ubuntu-nginx-sg" }
 }
 
+resource "aws_security_group" "test_client" {
+  name        = "${var.environment_prefix}-vpc1-test-client-sg"
+  description = "VPC1 Test Ubuntu Client Security Group (direct admin SSH via EIP)"
+  vpc_id      = aws_vpc.vpc1.id
+
+  ingress {
+    description = "Direct admin SSH access to Test Ubuntu Client EIP"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = [var.restricted_admin_cidr]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = { Name = "${var.environment_prefix}-vpc1-test-client-sg" }
+}
+
 resource "aws_security_group" "vpc2_mgmt" {
   name        = "${var.environment_prefix}-vpc2-mgmt-sg"
   description = "VPC2 BIG-IP Management Security Group"

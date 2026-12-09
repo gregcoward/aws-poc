@@ -280,3 +280,70 @@ resource "aws_lb_listener" "public_http" {
     target_group_arn = aws_lb_target_group.vpc2_bigip.arn
   }
 }
+
+# --- Internal-Facing Network Load Balancer in VPC2 (Reachable from VPC1 Test Client via TGW) ---
+resource "aws_lb" "internal_nlb" {
+  name                             = "${var.environment_prefix}-int-nlb"
+  internal                         = true
+  load_balancer_type               = "network"
+  enable_cross_zone_load_balancing = true
+
+  subnet_mapping {
+    subnet_id = aws_subnet.vpc2_external_az1.id
+  }
+
+  subnet_mapping {
+    subnet_id = aws_subnet.vpc2_external_az2.id
+  }
+
+  tags = { Name = "${var.environment_prefix}-int-nlb" }
+}
+
+resource "aws_lb_target_group" "vpc2_bigip_internal" {
+  name                 = "${var.environment_prefix}-vpc2-int-tg"
+  port                 = 80
+  protocol             = "TCP"
+  target_type          = "ip"
+  vpc_id               = aws_vpc.vpc2.id
+  preserve_client_ip   = false
+  deregistration_delay = 30
+
+  health_check {
+    enabled             = true
+    protocol            = "HTTP"
+    path                = "/"
+    port                = "80"
+    healthy_threshold   = 2
+    unhealthy_threshold = 2
+    interval            = 10
+  }
+
+  tags = { Name = "${var.environment_prefix}-vpc2-int-tg" }
+}
+
+resource "aws_lb_target_group_attachment" "vpc2_bigip1_internal" {
+  target_group_arn  = aws_lb_target_group.vpc2_bigip_internal.arn
+  target_id         = local.vpc2.bigip1.external_sec_ip
+  port              = 80
+  availability_zone = var.availability_zone_1
+  depends_on        = [aws_instance.vpc2_bigip1]
+}
+
+resource "aws_lb_target_group_attachment" "vpc2_bigip2_internal" {
+  target_group_arn  = aws_lb_target_group.vpc2_bigip_internal.arn
+  target_id         = local.vpc2.bigip2.external_sec_ip
+  port              = 80
+  availability_zone = var.availability_zone_2
+  depends_on        = [aws_instance.vpc2_bigip2]
+}
+
+resource "aws_lb_listener" "internal_http" {
+  load_balancer_arn = aws_lb.internal_nlb.arn
+  port              = 80
+  protocol          = "TCP"
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.vpc2_bigip_internal.arn
+  }
+}

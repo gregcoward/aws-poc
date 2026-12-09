@@ -38,3 +38,58 @@
       ansible.builtin.service:
         name: nginx
         state: reloaded
+
+- name: Configure Test Ubuntu Client VM in VPC1 Client Subnet
+  hosts: test_clients
+  become: true
+  gather_facts: false
+
+  pre_tasks:
+    - name: Wait for direct SSH connectivity to VPC1 Test Ubuntu Client EIP
+      ansible.builtin.wait_for_connection:
+        timeout: 180
+        sleep: 5
+
+  tasks:
+    - name: Install client diagnostic packages (curl, jq, dnsutils)
+      ansible.builtin.apt:
+        name:
+          - curl
+          - jq
+          - dnsutils
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Configure environment variables for internal and public NLB endpoints
+      ansible.builtin.copy:
+        dest: /etc/profile.d/f5_test_client.sh
+        mode: "0644"
+        content: |
+          export INTERNAL_NLB_DNS="{{ internal_nlb_dns }}"
+          export INTERNAL_APP_URL="http://{{ internal_nlb_dns }}"
+          export PUBLIC_NLB_DNS="{{ public_nlb_dns }}"
+          export PUBLIC_APP_URL="http://{{ public_nlb_dns }}"
+
+    - name: Install /home/ubuntu/test-e2e.sh helper script on Test Ubuntu Client
+      ansible.builtin.copy:
+        dest: /home/ubuntu/test-e2e.sh
+        owner: ubuntu
+        group: ubuntu
+        mode: "0755"
+        content: |
+          #!/bin/bash
+          set -euo pipefail
+          URL="http://{{ internal_nlb_dns }}"
+          echo "=== Resolving VPC2 Internal NLB ({{ internal_nlb_dns }}) ==="
+          dig +short "{{ internal_nlb_dns }}" || true
+          echo ""
+          echo "=== Testing End-to-End HTTP Flow ==="
+          echo "Path: VPC1 Test Client -> TGW -> VPC2 Internal NLB -> VPC2 Active/Active BIG-IPs -> TGW -> VPC1 Active/Standby BIG-IP VIP ({{ vpc1_failover_vip }}) -> Ubuntu NGINX ({{ nginx_private_ip }})"
+          echo ""
+          curl -i --max-time 10 "$URL"
+          echo ""
+          echo "=== 10-Request Load-Balancing Check ==="
+          for i in $(seq 1 10); do
+            curl -fsS --max-time 5 -o /dev/null -w "Request $i: HTTP %{http_code} (remote_ip=%{remote_ip}, time=%{time_total}s)\n" "$URL"
+          done

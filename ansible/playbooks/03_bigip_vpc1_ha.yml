@@ -18,6 +18,21 @@
   connection: local
   gather_facts: false
   tasks:
+    - name: Remove any legacy non-localOnly /Common routes before DO creates LOCAL_ONLY routes
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/util/bash"
+        method: POST
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        body_format: json
+        body:
+          command: "run"
+          utilCmdArgs: "-c 'tmsh delete /net route /Common/defaultRoute 2>/dev/null || true; tmsh delete /net route /Common/peerInternalSubnetRoute 2>/dev/null || true'"
+        status_code: [200]
+      changed_when: false
+
     - name: Render and apply Declarative Onboarding (DO) to Standby BIG-IP 2
       ansible.builtin.include_tasks: tasks/apply_do.yml
       vars:
@@ -37,22 +52,105 @@
         status_code: [200]
       changed_when: true
 
-- name: Phase 2 - Configure Active BIG-IP (vpc1_bigip1 in AZ1), Form Active/Standby Cluster, CFE & Synced AS3 VIP
+- name: Phase 2 - Configure Active BIG-IP (vpc1_bigip1 in AZ1), Pair DSC Trust over Self-IP, Deploy CFE & Synced AS3 VIP
   hosts: vpc1_bigip1
   connection: local
   gather_facts: false
   tasks:
-    - name: Apply base local Declarative Onboarding (DO) to Active BIG-IP 1
+    - name: Remove any legacy non-localOnly /Common routes before DO creates LOCAL_ONLY routes
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/util/bash"
+        method: POST
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        body_format: json
+        body:
+          command: "run"
+          utilCmdArgs: "-c 'tmsh delete /net route /Common/defaultRoute 2>/dev/null || true; tmsh delete /net route /Common/peerInternalSubnetRoute 2>/dev/null || true'"
+        status_code: [200]
+      changed_when: false
+
+    - name: Apply Declarative Onboarding (DO) to Active BIG-IP 1
       ansible.builtin.include_tasks: tasks/apply_do.yml
       vars:
-        include_cluster: false
         do_payload: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../templates/do_vpc1_active.json.j2') | from_json }}"
 
-    - name: Apply Active/Standby DSC Cluster Declarative Onboarding (DeviceTrust + sync-failover DeviceGroup)
-      ansible.builtin.include_tasks: tasks/apply_do.yml
-      vars:
-        include_cluster: true
-        do_payload: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../templates/do_vpc1_active.json.j2') | from_json }}"
+    - name: Check current /Common/Root trust-domain members on Active BIG-IP 1
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/cm/trust-domain/Root"
+        method: GET
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        status_code: [200]
+      register: root_trust
+      changed_when: false
+
+    - name: Pair Standby BIG-IP 2 ({{ hostvars['vpc1_bigip2'].internal_ip }}) into /Common/Root trust domain
+      when: ('/Common/' ~ peer_hostname) not in (root_trust.json.caDevices | default([]))
+      block:
+        - name: Execute tmsh trust-domain add-device over internal Self-IP
+          ansible.builtin.uri:
+            url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/util/bash"
+            method: POST
+            user: "{{ bigip_admin_user }}"
+            password: "{{ resolved_bigip_password }}"
+            force_basic_auth: true
+            validate_certs: false
+            timeout: 60
+            body_format: json
+            body:
+              command: "run"
+              utilCmdArgs: >-
+                -c "tmsh modify /cm trust-domain /Common/Root add-device {
+                device-ip {{ hostvars['vpc1_bigip2'].internal_ip }}
+                device-name {{ peer_hostname }}
+                username {{ bigip_admin_user }}
+                password '{{ resolved_bigip_password }}'
+                ca-device true }"
+            status_code: [200]
+          register: trust_add_cmd
+          failed_when: (trust_add_cmd.json.commandResult | default('') | trim) != ''
+          no_log: true
+          changed_when: true
+
+        - name: Wait until Standby BIG-IP 2 appears in /Common/Root caDevices
+          ansible.builtin.uri:
+            url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/cm/trust-domain/Root"
+            method: GET
+            user: "{{ bigip_admin_user }}"
+            password: "{{ resolved_bigip_password }}"
+            force_basic_auth: true
+            validate_certs: false
+            status_code: [200]
+          register: root_trust_poll
+          retries: 12
+          delay: 5
+          until: ('/Common/' ~ peer_hostname) in (root_trust_poll.json.caDevices | default([]))
+          changed_when: false
+
+    - name: Ensure both Active and Standby BIG-IPs are members of sync-failover failoverGroup
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/util/bash"
+        method: POST
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        body_format: json
+        body:
+          command: "run"
+          utilCmdArgs: >-
+            -c "tmsh modify /cm device-group /Common/failoverGroup
+            devices replace-all-with { {{ bigip_hostname }} {{ peer_hostname }} }
+            auto-sync enabled save-on-auto-sync true network-failover enabled"
+        status_code: [200]
+      register: dg_update
+      failed_when: (dg_update.json.commandResult | default('') | trim) != ''
+      changed_when: true
 
     - name: Apply Cloud Failover Extension (CFE) declaration to Active BIG-IP 1
       ansible.builtin.uri:
@@ -79,5 +177,82 @@
         timeout: 120
         body_format: json
         body: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../templates/as3_vpc1_internal.json.j2') | from_json }}"
+        status_code: [200]
+      changed_when: true
+
+    - name: Wait until Standby peer shows connected in DSC sync-status
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/cm/sync-status"
+        method: GET
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        status_code: [200]
+      register: cm_conn
+      retries: 18
+      delay: 5
+      until: "(peer_hostname ~ ': connected') in (cm_conn.json | to_json)"
+      changed_when: false
+
+    - name: Push initial/pending ConfigSync from Active BIG-IP 1 to failoverGroup and save sys config
+      when: >-
+        (cm_conn.json.entries | dict2items | map(attribute='value.nestedStats.entries.status.description') | first | default('')) != 'In Sync'
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/util/bash"
+        method: POST
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        body_format: json
+        body:
+          command: "run"
+          utilCmdArgs: "-c 'tmsh run /cm config-sync force-full-load-push to-group failoverGroup && tmsh save /sys config'"
+        status_code: [200]
+      changed_when: true
+
+    - name: Wait until DSC cluster reports In Sync
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/cm/sync-status"
+        method: GET
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        status_code: [200]
+      register: cm_sync
+      retries: 24
+      delay: 5
+      until: >-
+        (cm_sync.json.entries | dict2items | map(attribute='value.nestedStats.entries.status.description') | first | default('Standalone')) == 'In Sync'
+      changed_when: false
+
+    - name: Check current failover status on VPC1 BIG-IP 1 (AZ1)
+      ansible.builtin.uri:
+        url: "https://{{ bigip_rest_host }}:{{ bigip_rest_port }}/mgmt/tm/cm/failover-status"
+        method: GET
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        status_code: [200]
+      register: b1_fo_status
+      changed_when: false
+
+    - name: Ensure VPC1 BIG-IP 1 (AZ1) is ACTIVE and BIG-IP 2 (AZ2) is STANDBY
+      when: >-
+        (b1_fo_status.json.entries | dict2items | map(attribute='value.nestedStats.entries.status.description') | first | default('')) != 'ACTIVE'
+      ansible.builtin.uri:
+        url: "https://{{ hostvars['vpc1_bigip2'].bigip_rest_host }}:{{ hostvars['vpc1_bigip2'].bigip_rest_port }}/mgmt/tm/sys/failover"
+        method: POST
+        user: "{{ bigip_admin_user }}"
+        password: "{{ resolved_bigip_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        body_format: json
+        body:
+          command: "run"
+          standby: true
         status_code: [200]
       changed_when: true

@@ -96,17 +96,30 @@ extension_services:
             network: default
             gw: ${external_gw}
             mtu: 1500
+            localOnly: true
           peerInternalSubnetRoute:
             class: Route
             network: ${peer_internal_cidr}
             gw: ${internal_gw}
             mtu: 1500
+            localOnly: true
           configsync:
             class: ConfigSync
             configsyncIp: /Common/internalSelf/address
           failoverAddress:
             class: FailoverUnicast
             address: /Common/internalSelf/address
+          failoverGroup:
+            class: DeviceGroup
+            type: sync-failover
+            members:
+              - ${hostname}
+            owner: /Common/failoverGroup/members/0
+            autoSync: true
+            saveOnAutoSync: true
+            networkFailover: true
+            fullLoadOnSync: false
+            asmSync: false
 EOF
 
 cat << 'EOF' > /config/cloud/runtime-init-cluster.yaml
@@ -124,107 +137,6 @@ runtime_parameters:
       secretId: ${secret_arn}
 extension_services:
   service_operations:
-    - extensionType: do
-      type: inline
-      value:
-        schemaVersion: 1.0.0
-        class: Device
-        async: true
-        label: VPC1 BIG-IP 1 Active/Standby Cluster Formation
-        Common:
-          class: Tenant
-          hostname: ${hostname}
-          mySystem:
-            class: System
-            cliInactivityTimeout: 1200
-            consoleInactivityTimeout: 1200
-          myDns:
-            class: DNS
-            nameServers:
-              - ${dns_server}
-          myNtp:
-            class: NTP
-            servers:
-              - 169.254.169.123
-            timezone: UTC
-          admin:
-            class: User
-            userType: regular
-            password: '{{{ADMIN_PASS}}}' # ggignore
-            shell: bash
-          external:
-            class: VLAN
-            tag: 4094
-            mtu: 1500
-            interfaces:
-              - name: '1.1'
-                tagged: false
-          internal:
-            class: VLAN
-            tag: 4093
-            mtu: 1500
-            interfaces:
-              - name: '1.2'
-                tagged: false
-          externalSelf:
-            class: SelfIp
-            address: ${external_ip}/24
-            vlan: external
-            allowService: default
-            trafficGroup: traffic-group-local-only
-          externalSecondarySelf:
-            class: SelfIp
-            address: ${external_sec_ip}/24
-            vlan: external
-            allowService: default
-            trafficGroup: traffic-group-local-only
-          internalSelf:
-            class: SelfIp
-            address: ${internal_ip}/24
-            vlan: internal
-            allowService: all
-            trafficGroup: traffic-group-local-only
-          internalSecondarySelf:
-            class: SelfIp
-            address: ${internal_sec_ip}/24
-            vlan: internal
-            allowService: default
-            trafficGroup: traffic-group-local-only
-          defaultRoute:
-            class: Route
-            network: default
-            gw: ${external_gw}
-            mtu: 1500
-          peerInternalSubnetRoute:
-            class: Route
-            network: ${peer_internal_cidr}
-            gw: ${internal_gw}
-            mtu: 1500
-          configsync:
-            class: ConfigSync
-            configsyncIp: /Common/internalSelf/address
-          failoverAddress:
-            class: FailoverUnicast
-            address: /Common/internalSelf/address
-          trustPeer:
-            class: DeviceTrust
-            localUsername: admin
-            localPassword: '{{{ADMIN_PASS}}}' # ggignore
-            remoteHost: ${peer_mgmt_ip}
-            remoteUsername: admin
-            remotePassword: '{{{ADMIN_PASS}}}' # ggignore
-          failoverGroup:
-            class: DeviceGroup
-            type: sync-failover
-            members:
-              - ${hostname}
-              - ${peer_hostname}
-            owner: /Common/failoverGroup/members/0
-            autoSync: true
-            saveOnAutoSync: true
-            networkFailover: true
-            fullLoadOnSync: false
-            asmSync: false
     - extensionType: cfe
       type: inline
       value:
@@ -288,6 +200,16 @@ extension_services:
                   - servicePort: 80
                     serverAddresses:
                       - ${nginx_private_ip}
+post_onboard_enabled:
+  - name: pair_dsc_cluster_and_sync
+    type: inline
+    commands:
+      - "tmsh modify /cm trust-domain /Common/Root add-device { device-ip ${peer_internal_ip} device-name ${peer_hostname} username admin password '{{{ADMIN_PASS}}}' ca-device true }" # ggignore
+      - sleep 8
+      - "tmsh modify /cm device-group /Common/failoverGroup devices replace-all-with { ${hostname} ${peer_hostname} } auto-sync enabled save-on-auto-sync true network-failover enabled"
+      - sleep 10
+      - tmsh run /cm config-sync force-full-load-push to-group failoverGroup
+      - tmsh save /sys config
 EOF
 
 INSTALLER="/var/tmp/f5-bigip-runtime-init-${runtime_init_version}-1.gz.run"
@@ -303,7 +225,6 @@ f5-bigip-runtime-init --config-file /config/cloud/runtime-init-base.yaml
 echo "Waiting for Standby BIG-IP 2 (${peer_internal_ip}:4353) to finish base onboarding..."
 for attempt in $(seq 1 60); do
   if timeout 3 bash -c '</dev/tcp/${peer_internal_ip}/4353' 2>/dev/null; then
-    echo "Standby BIG-IP 2 internal DSC port is ready."
     sleep 20
     break
   fi

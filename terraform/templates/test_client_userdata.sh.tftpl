@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euxo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+for attempt in 1 2 3 4 5; do
+  apt-get update -y && apt-get install -y curl jq dnsutils && break
+  sleep 10
+done
+
+cat <<'EOF' > /etc/profile.d/f5_test_client.sh
+export INTERNAL_NLB_DNS="${internal_nlb_dns}"
+export INTERNAL_APP_URL="http://${internal_nlb_dns}"
+export PUBLIC_NLB_DNS="${public_nlb_dns}"
+export PUBLIC_APP_URL="http://${public_nlb_dns}"
+EOF
+chmod 0644 /etc/profile.d/f5_test_client.sh
+
+cat <<'EOF' > /home/ubuntu/test-e2e.sh
+#!/bin/bash
+set -euo pipefail
+URL="http://${internal_nlb_dns}"
+echo "=== Resolving VPC2 Internal NLB (${internal_nlb_dns}) ==="
+dig +short "${internal_nlb_dns}" || true
+echo ""
+echo "=== Testing End-to-End HTTP Flow ==="
+echo "Path: VPC1 Test Client -> TGW -> VPC2 Internal NLB -> VPC2 Active/Active BIG-IPs -> TGW -> VPC1 Active/Standby BIG-IP VIP (${failover_vip}) -> Ubuntu NGINX (${nginx_private_ip})"
+echo ""
+curl -i --max-time 10 "$URL"
+echo ""
+echo "=== 10-Request Load-Balancing Check ==="
+for i in $(seq 1 10); do
+  curl -fsS --max-time 5 -o /dev/null -w "Request $i: HTTP %%{http_code} (remote_ip=%%{remote_ip}, time=%%{time_total}s)\n" "$URL"
+done
+EOF
+chown ubuntu:ubuntu /home/ubuntu/test-e2e.sh
+chmod 0755 /home/ubuntu/test-e2e.sh

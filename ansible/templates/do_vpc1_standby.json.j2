@@ -84,13 +84,15 @@
       "class": "Route",
       "network": "default",
       "gw": "{{ external_gw }}",
-      "mtu": 1500
+      "mtu": 1500,
+      "localOnly": true
     },
     "peerInternalSubnetRoute": {
       "class": "Route",
       "network": "{{ peer_internal_cidr }}",
       "gw": "{{ internal_gw }}",
-      "mtu": 1500
+      "mtu": 1500,
+      "localOnly": true
     },
     "configsync": {
       "class": "ConfigSync",

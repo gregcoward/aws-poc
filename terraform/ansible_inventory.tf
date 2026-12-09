@@ -27,6 +27,8 @@ resource "local_file" "ansible_inventory" {
     vpc1_external_rtb_id = aws_route_table.vpc1_external.id
     vpc1_internal_rtb_id = aws_route_table.vpc1_internal.id
     public_nlb_dns       = aws_lb.public_nlb.dns_name
+    internal_nlb_dns     = aws_lb.internal_nlb.dns_name
+    test_client_eip      = aws_eip.test_client.public_ip
     availability_zone_1  = var.availability_zone_1
     availability_zone_2  = var.availability_zone_2
     do_version           = var.do_version

@@ -13,6 +13,7 @@ all:
     vpc1_external_rtb_id: "${vpc1_external_rtb_id}"
     vpc1_internal_rtb_id: "${vpc1_internal_rtb_id}"
     public_nlb_dns: "${public_nlb_dns}"
+    internal_nlb_dns: "${internal_nlb_dns}"
     do_version: "${do_version}"
     as3_version: "${as3_version}"
     cfe_version: "${cfe_version}"
@@ -116,3 +117,12 @@ all:
 %{ if use_vpc2_jump_host ~}
           ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ProxyCommand=\"ssh -i ${ssh_private_key_path} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -W %h:%p admin@${vpc2_bigip1_mgmt_host}\""
 %{ endif ~}
+
+    test_clients:
+      hosts:
+        ubuntu_test_client:
+          ansible_host: "${test_client_eip}"
+          private_ip: "${vpc1.test_client_private_ip}"
+          ansible_user: "ubuntu"
+          availability_zone: "${availability_zone_1}"
+          ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"

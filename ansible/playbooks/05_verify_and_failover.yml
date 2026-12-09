@@ -43,10 +43,24 @@
       until: e2e_http.status == 200 and ('F5 BIG-IP Multi-VPC Architecture Verified' in (e2e_http.content | default('')))
       changed_when: false
 
+    - name: Verify end-to-end HTTP response from VPC1 Test Ubuntu Client via VPC2 Internal NLB
+      when:
+        - "'ubuntu_test_client' in groups.get('test_clients', [])"
+        - internal_nlb_dns is defined
+      ansible.builtin.command:
+        cmd: "curl -fsS --max-time 10 http://{{ internal_nlb_dns }}/"
+      delegate_to: ubuntu_test_client
+      register: internal_e2e_http
+      retries: 24
+      delay: 10
+      until: internal_e2e_http.rc == 0 and ('F5 BIG-IP Multi-VPC Architecture Verified' in (internal_e2e_http.stdout | default('')))
+      changed_when: false
+
     - name: Display verified application response summary
       ansible.builtin.debug:
         msg:
           - "End-to-End Public URL: http://{{ public_nlb_dns }}/"
+          - "End-to-End Internal URL (from VPC1 Test Client): http://{{ internal_nlb_dns | default('N/A') }}/"
           - "HTTP Status: {{ e2e_http.status }}"
           - "VPC1 Active BIG-IP CFE Failover State: {{ cfe_inspect.json.instance | default('Ready') }}"
 
@@ -82,6 +96,19 @@
           retries: 12
           delay: 5
           until: post_failover_http.status == 200 and ('F5 BIG-IP Multi-VPC Architecture Verified' in (post_failover_http.content | default('')))
+          changed_when: false
+
+        - name: Verify uninterrupted internal NLB traffic from VPC1 Test Client after CFE failover
+          when:
+            - "'ubuntu_test_client' in groups.get('test_clients', [])"
+            - internal_nlb_dns is defined
+          ansible.builtin.command:
+            cmd: "curl -fsS --max-time 10 http://{{ internal_nlb_dns }}/"
+          delegate_to: ubuntu_test_client
+          register: post_failover_internal_http
+          retries: 12
+          delay: 5
+          until: post_failover_internal_http.rc == 0 and ('F5 BIG-IP Multi-VPC Architecture Verified' in (post_failover_internal_http.stdout | default('')))
           changed_when: false
 
         - name: Inspect AWS Route Table target updated by CFE

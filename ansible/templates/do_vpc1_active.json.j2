@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "class": "Device",
   "async": true,
-  "label": "VPC1 Active BIG-IP Declarative Onboarding + DSC HA Cluster",
+  "label": "VPC1 Active BIG-IP Declarative Onboarding",
   "Common": {
     "class": "Tenant",
     "hostname": "{{ bigip_hostname }}",
@@ -84,13 +84,15 @@
       "class": "Route",
       "network": "default",
       "gw": "{{ external_gw }}",
-      "mtu": 1500
+      "mtu": 1500,
+      "localOnly": true
     },
     "peerInternalSubnetRoute": {
       "class": "Route",
       "network": "{{ peer_internal_cidr }}",
       "gw": "{{ internal_gw }}",
-      "mtu": 1500
+      "mtu": 1500,
+      "localOnly": true
     },
     "configsync": {
       "class": "ConfigSync",
@@ -99,21 +101,12 @@
     "failoverAddress": {
       "class": "FailoverUnicast",
       "address": "/Common/internalSelf/address"
-    }{% if include_cluster | default(false) | bool %},
-    "trustPeer": {
-      "class": "DeviceTrust",
-      "localUsername": "{{ bigip_admin_user }}",
-      "localPassword": "{{ resolved_bigip_password }}",
-      "remoteHost": "{{ peer_mgmt_ip }}",
-      "remoteUsername": "{{ bigip_admin_user }}",
-      "remotePassword": "{{ resolved_bigip_password }}"
     },
     "failoverGroup": {
       "class": "DeviceGroup",
       "type": "sync-failover",
       "members": [
-        "{{ bigip_hostname }}",
-        "{{ peer_hostname }}"
+        "{{ bigip_hostname }}"
       ],
       "owner": "/Common/failoverGroup/members/0",
       "autoSync": true,
@@ -121,6 +114,6 @@
       "networkFailover": true,
       "fullLoadOnSync": false,
       "asmSync": false
-    }{% endif %}
+    }
   }
 }
