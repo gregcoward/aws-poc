@@ -112,6 +112,7 @@ all:
       hosts:
         ubuntu_nginx:
           ansible_host: "${vpc1.nginx_private_ip}"
+          ansible_connection: "ssh"
           ansible_user: "ubuntu"
           availability_zone: "${availability_zone_1}"
 %{ if use_vpc2_jump_host ~}
@@ -123,6 +124,7 @@ all:
         ubuntu_test_client:
           ansible_host: "${test_client_eip}"
           private_ip: "${vpc1.test_client_private_ip}"
+          ansible_connection: "ssh"
           ansible_user: "ubuntu"
           availability_zone: "${availability_zone_1}"
           ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"

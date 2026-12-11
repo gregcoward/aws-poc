@@ -105,6 +105,7 @@ all:
       hosts:
         ubuntu_nginx:
           ansible_host: "10.1.12.50"
+          ansible_connection: "ssh"
           ansible_user: "ubuntu"
           availability_zone: "us-east-1a"
 
@@ -113,5 +114,6 @@ all:
         ubuntu_test_client:
           ansible_host: "203.0.113.60"
           private_ip: "10.1.30.50"
+          ansible_connection: "ssh"
           ansible_user: "ubuntu"
           availability_zone: "us-east-1a"

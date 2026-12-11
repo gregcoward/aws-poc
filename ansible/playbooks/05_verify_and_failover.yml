@@ -4,7 +4,6 @@
 
 - name: Verify Multi-VPC End-to-End Traffic Flow and CFE Readiness
   hosts: localhost
-  connection: local
   gather_facts: false
   vars:
     test_cfe_failover: false
@@ -50,6 +49,8 @@
       ansible.builtin.command:
         cmd: "curl -fsS --max-time 10 http://{{ internal_nlb_dns }}/"
       delegate_to: ubuntu_test_client
+      vars:
+        ansible_connection: ssh
       register: internal_e2e_http
       retries: 24
       delay: 10
@@ -105,6 +106,8 @@
           ansible.builtin.command:
             cmd: "curl -fsS --max-time 10 http://{{ internal_nlb_dns }}/"
           delegate_to: ubuntu_test_client
+          vars:
+            ansible_connection: ssh
           register: post_failover_internal_http
           retries: 12
           delay: 5
